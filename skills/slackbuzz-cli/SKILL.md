@@ -122,6 +122,27 @@ slackbuzz file delete F0CK25W3ABH F0CKKDV2K8R --confirm
 
 Screenshots for a channel read best at phone width (about 390px wide).
 
+### Downloading files someone shared
+
+Use `file download`, not curl: the tokens live in the keyring, and
+files.slack.com answers a bad token with an HTML sign-in page and a 200,
+which this reports as an auth error instead of saving it.
+
+```bash
+# Find the file IDs on a DM's messages, then save one
+slackbuzz message list @michelle --json --jq '.[].files[]? | {id, name}'
+slackbuzz file download F0CL61CBC11 -o ~/Downloads
+
+# Every file on a message, from its link
+slackbuzz file download https://team.slack.com/archives/D01MB5GCKDW/p1795473494076229
+
+# File links work too; --json gives {id, name, path, size}
+slackbuzz file download https://team.slack.com/files/U018Y0Y9HSN/F0CL61CBC11/report.pdf --json
+```
+
+Existing files aren't overwritten without `--force`. Thread replies' message
+links need their `?thread_ts=` part.
+
 ### Search
 
 ```bash
@@ -245,6 +266,7 @@ The CLI automatically selects the correct token for each command. You do not nee
 | `activity`, `threads` | **User** | Slack search API (user-only) |
 | `dm list` | **User** | Slack search API (user-only) |
 | `message search`, `file search` | **User** | Slack search API (user-only) |
+| `file download` | **User** | Files the user can see (`--as-bot` for the bot's) |
 | `later list`, `add`, `remove` | **User** | Stars API (user-only) |
 | `status`, `status set`, `clear` | **User** | Profile API (user-only) |
 
@@ -401,7 +423,7 @@ Most surface area is generated; the hand-written pieces are:
 
 - `internal/slackapi/client.go` — transport (`Do`, error envelope, sentinel errors)
 - `internal/slackapi/blocks.go` — Block Kit composition helpers
-- `internal/slackapi/files.go` — the external upload flow (`UploadFiles`: every file uploaded, then shared in one `files.completeUploadExternal`, so they post as one message)
+- `internal/slackapi/files.go` — the external upload flow (`UploadFiles`: every file uploaded, then shared in one `files.completeUploadExternal`, so they post as one message) and `DownloadFile` (bearer-auth GET of `url_private_download`, HTML sign-in page → `ErrDownloadAuth`)
 - `cmd/gen-api/patches.go` — narrow spec-quirk fixups (inline-vs-ref drift, nullable tuples)
 
 See [Architecture](https://isaacrowntree.com/slackbuzz-cli/architecture/) for the complete design.

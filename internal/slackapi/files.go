@@ -17,8 +17,10 @@ package slackapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -141,4 +143,51 @@ func putFileToPresignedURL(ctx context.Context, c *Client, uploadURL, filePath, 
 		return fmt.Errorf("upload to presigned URL: HTTP %d (%s)", resp.StatusCode, truncate(string(respBody), 200))
 	}
 	return nil
+}
+
+// ErrDownloadAuth means Slack answered a file download with its sign-in page
+// (an HTML 200) or an auth status instead of the file's bytes: the token is
+// missing, wrong, or can't see the file.
+var ErrDownloadAuth = errors.New("slack returned its sign-in page instead of the file (token invalid or lacks access to this file)")
+
+// DownloadFile streams a private Slack file (a url_private or
+// url_private_download URL) into dst, authenticating with the client's
+// bearer token. It returns the number of bytes written.
+//
+// files.slack.com answers a bad or missing token with its HTML sign-in page
+// and HTTP 200, so a text/html response is treated as ErrDownloadAuth and
+// nothing is written. Like uploads, the request is bounded by ctx rather than
+// c.HTTP's per-request timeout, which a large file on a slow link outlasts.
+func DownloadFile(ctx context.Context, c *Client, fileURL string, dst io.Writer) (int64, error) {
+	if fileURL == "" {
+		return 0, fmt.Errorf("DownloadFile: empty URL (the file may be external or deleted)")
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", fileURL, nil)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+
+	httpClient := &http.Client{Transport: c.HTTP.Transport}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("download: %w", err)
+	}
+	defer resp.Body.Close()
+
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return 0, fmt.Errorf("download: HTTP %d: %w", resp.StatusCode, ErrDownloadAuth)
+	case resp.StatusCode/100 != 2:
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return 0, fmt.Errorf("download: HTTP %d (%s)", resp.StatusCode, truncate(string(body), 200))
+	}
+	if mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); mt == "text/html" {
+		return 0, fmt.Errorf("download: %w", ErrDownloadAuth)
+	}
+	n, err := io.Copy(dst, resp.Body)
+	if err != nil {
+		return n, fmt.Errorf("download: %w", err)
+	}
+	return n, nil
 }
