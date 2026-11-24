@@ -3,8 +3,8 @@ package message
 import (
 	"testing"
 
+	"github.com/isaacrowntree/slackbuzz-cli/internal/slackapi"
 	"github.com/stretchr/testify/assert"
-	"github.com/triptechtravel/slackbuzz-cli/internal/slackapi"
 )
 
 // A message's attachments are listed under its text with their IDs, so a
