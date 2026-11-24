@@ -14,6 +14,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   fetches every file on that message (thread replies need the link's
   `?thread_ts=`). Uses the user token (`--as-bot` for the bot's). Won't
   overwrite without `--force`; names are kept inside the output directory.
+- **`message list` shows attachments**: each file on a message is listed
+  under its text as `📎 name (type, size)  F…`, with a `file download` hint in
+  the footer. Previously only `--json` revealed that a message had files.
   `--json` gives `id`, `name`, `path`, `size`. files.slack.com answers a bad
   token with its HTML sign-in page and a 200, so an HTML response is
   reported as an auth error and nothing is written.

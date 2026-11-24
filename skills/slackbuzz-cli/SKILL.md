@@ -128,9 +128,13 @@ Use `file download`, not curl: the tokens live in the keyring, and
 files.slack.com answers a bad token with an HTML sign-in page and a 200,
 which this reports as an auth error instead of saving it.
 
+`message list` shows each attachment under its message as
+`📎 name (type, size)  F…`. Screenshots are often the actual bug report: read
+them before answering.
+
 ```bash
-# Find the file IDs on a DM's messages, then save one
-slackbuzz message list @michelle --json --jq '.[].files[]? | {id, name}'
+# The 📎 lines give the IDs; save one and read it
+slackbuzz message list @michelle
 slackbuzz file download F0CL61CBC11 -o ~/Downloads
 
 # Every file on a message, from its link
