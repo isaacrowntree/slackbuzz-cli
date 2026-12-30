@@ -56,7 +56,7 @@ CHANNELS & USERS
   slackbuzz user list            List workspace members
 
 SAVED ITEMS & STATUS
-  slackbuzz later list           Show saved/bookmarked messages
+  slackbuzz later list           Show saved messages and to-dos
   slackbuzz status               View or set your Slack status
 
 TIPS

@@ -2116,6 +2116,48 @@ func TeamProfileGet(ctx context.Context, c *Client, params *TeamProfileGetParams
 	return &resp, nil
 }
 
+// TodosCreate calls Slack's todos.create method.
+//
+// Required scopes (any one combination): todos:write
+func TodosCreate(ctx context.Context, c *Client, params *TodosCreateParams) (*TodosCreateResponse, error) {
+	var resp TodosCreateResponse
+	form := params.values()
+	body, err := Do(ctx, c, "todos.create", form, &resp)
+	resp.Raw = body
+	if err != nil {
+		return &resp, err
+	}
+	return &resp, nil
+}
+
+// TodosList calls Slack's todos.list method.
+//
+// Required scopes (any one combination): todos:read
+func TodosList(ctx context.Context, c *Client, params *TodosListParams) (*TodosListResponse, error) {
+	var resp TodosListResponse
+	form := params.values()
+	body, err := Do(ctx, c, "todos.list", form, &resp)
+	resp.Raw = body
+	if err != nil {
+		return &resp, err
+	}
+	return &resp, nil
+}
+
+// TodosUpdate calls Slack's todos.update method.
+//
+// Required scopes (any one combination): todos:write
+func TodosUpdate(ctx context.Context, c *Client, params *TodosUpdateParams) (*TodosUpdateResponse, error) {
+	var resp TodosUpdateResponse
+	form := params.values()
+	body, err := Do(ctx, c, "todos.update", form, &resp)
+	resp.Raw = body
+	if err != nil {
+		return &resp, err
+	}
+	return &resp, nil
+}
+
 // UsergroupsCreate calls Slack's usergroups.create method.
 //
 // Required scopes (any one combination): usergroups:write

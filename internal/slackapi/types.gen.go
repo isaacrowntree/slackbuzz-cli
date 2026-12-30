@@ -345,6 +345,21 @@ type TeamProfileFieldOption struct {
 	IsScim          bool `json:"is_scim,omitempty"`
 }
 
+// Todo — To-do Object (from Slack's method reference; newer than the spec).
+type Todo struct {
+	ChannelID        string `json:"channel_id,omitempty"`
+	DateCompleted    int    `json:"date_completed,omitempty"`
+	DateCreated      int    `json:"date_created,omitempty"`
+	DateDue          int    `json:"date_due,omitempty"`
+	DateSnoozedUntil int    `json:"date_snoozed_until,omitempty"`
+	ID               string `json:"id,omitempty"`
+	MessageTS        string `json:"message_ts,omitempty"`
+	Permalink        string `json:"permalink,omitempty"`
+	SourceType       string `json:"source_type,omitempty"`
+	Status           string `json:"status,omitempty"`
+	Title            string `json:"title,omitempty"`
+}
+
 // TopicPurpose — Topic or Purpose Object (synthesised).
 type TopicPurpose struct {
 	Creator string `json:"creator,omitempty"`
@@ -5881,6 +5896,141 @@ type TeamProfileGetResponse struct {
 }
 
 func (r *TeamProfileGetResponse) envelope() *BaseResponse { return &r.BaseResponse }
+
+// TodosCreateParams holds the parameters for the todos.create method.
+type TodosCreateParams struct {
+	Title     string `url:"title,omitempty"`      // Plain-text title, 1-500 characters. Required for a free-text to-do, ignored for a message.
+	DateDue   int    `url:"date_due,omitempty"`   // When the to-do is due, as a Unix timestamp in seconds.
+	ChannelID string `url:"channel_id,omitempty"` // Channel of the source message. Needs message_ts.
+	MessageTS string `url:"message_ts,omitempty"` // Timestamp of the source message. Needs channel_id.
+}
+
+// values renders the params as form-encoded url.Values, suitable for POST
+// to https://slack.com/api/todos.create.
+func (p *TodosCreateParams) values() url.Values {
+	v := url.Values{}
+	if p == nil {
+		return v
+	}
+	if p.Title != "" {
+		v.Set("title", p.Title)
+	}
+	if p.DateDue != 0 {
+		v.Set("date_due", strconv.Itoa(p.DateDue))
+	}
+	if p.ChannelID != "" {
+		v.Set("channel_id", p.ChannelID)
+	}
+	if p.MessageTS != "" {
+		v.Set("message_ts", p.MessageTS)
+	}
+	return v
+}
+
+// TodosCreateResponse is the typed response envelope for todos.create.
+//
+// Top-level fields are walked from the spec's response.200 schema. The
+// embedded BaseResponse carries ok/error; Raw retains the full body for
+// callers needing fields the spec doesn't model.
+type TodosCreateResponse struct {
+	BaseResponse
+	Todo *Todo           `json:"todo,omitempty"`
+	Raw  json.RawMessage `json:"-"` // full response body, populated by the operation wrapper
+}
+
+func (r *TodosCreateResponse) envelope() *BaseResponse { return &r.BaseResponse }
+
+// TodosListParams holds the parameters for the todos.list method.
+type TodosListParams struct {
+	Status        string `url:"status,omitempty"`         // One of pending (default), completed, snoozed, all.
+	SortBy        string `url:"sort_by,omitempty"`        // One of date_due (default), date_created.
+	SortDirection string `url:"sort_direction,omitempty"` // One of asc (default), desc.
+	Limit         int    `url:"limit,omitempty"`          // Number of to-dos per page, 1-50. Defaults to 20.
+	Cursor        string `url:"cursor,omitempty"`         // next_cursor from the previous page.
+}
+
+// values renders the params as form-encoded url.Values, suitable for POST
+// to https://slack.com/api/todos.list.
+func (p *TodosListParams) values() url.Values {
+	v := url.Values{}
+	if p == nil {
+		return v
+	}
+	if p.Status != "" {
+		v.Set("status", p.Status)
+	}
+	if p.SortBy != "" {
+		v.Set("sort_by", p.SortBy)
+	}
+	if p.SortDirection != "" {
+		v.Set("sort_direction", p.SortDirection)
+	}
+	if p.Limit != 0 {
+		v.Set("limit", strconv.Itoa(p.Limit))
+	}
+	if p.Cursor != "" {
+		v.Set("cursor", p.Cursor)
+	}
+	return v
+}
+
+// TodosListResponse is the typed response envelope for todos.list.
+//
+// Top-level fields are walked from the spec's response.200 schema. The
+// embedded BaseResponse carries ok/error; Raw retains the full body for
+// callers needing fields the spec doesn't model.
+type TodosListResponse struct {
+	BaseResponse
+	Todos []*Todo         `json:"todos,omitempty"`
+	Raw   json.RawMessage `json:"-"` // full response body, populated by the operation wrapper
+}
+
+func (r *TodosListResponse) envelope() *BaseResponse { return &r.BaseResponse }
+
+// TodosUpdateParams holds the parameters for the todos.update method.
+type TodosUpdateParams struct {
+	TodoID           string `url:"todo_id"`                      // The to-do to update, from todos.list or todos.create.
+	Status           string `url:"status,omitempty"`             // One of pending, completed, snoozed. snoozed needs date_snoozed_until.
+	Title            string `url:"title,omitempty"`              // New title, for manual to-dos only.
+	DateDue          int    `url:"date_due,omitempty"`           // New due date as a Unix timestamp in seconds.
+	DateSnoozedUntil int    `url:"date_snoozed_until,omitempty"` // When a snoozed to-do resurfaces, as a Unix timestamp in seconds.
+}
+
+// values renders the params as form-encoded url.Values, suitable for POST
+// to https://slack.com/api/todos.update.
+func (p *TodosUpdateParams) values() url.Values {
+	v := url.Values{}
+	if p == nil {
+		return v
+	}
+	v.Set("todo_id", p.TodoID)
+	if p.Status != "" {
+		v.Set("status", p.Status)
+	}
+	if p.Title != "" {
+		v.Set("title", p.Title)
+	}
+	if p.DateDue != 0 {
+		v.Set("date_due", strconv.Itoa(p.DateDue))
+	}
+	if p.DateSnoozedUntil != 0 {
+		v.Set("date_snoozed_until", strconv.Itoa(p.DateSnoozedUntil))
+	}
+	return v
+}
+
+// TodosUpdateResponse is the typed response envelope for todos.update.
+//
+// Top-level fields are walked from the spec's response.200 schema. The
+// embedded BaseResponse carries ok/error; Raw retains the full body for
+// callers needing fields the spec doesn't model.
+type TodosUpdateResponse struct {
+	BaseResponse
+	Todo *Todo           `json:"todo,omitempty"`
+	Raw  json.RawMessage `json:"-"` // full response body, populated by the operation wrapper
+}
+
+func (r *TodosUpdateResponse) envelope() *BaseResponse { return &r.BaseResponse }
 
 // UsergroupsCreateParams holds the parameters for the usergroups.create method.
 type UsergroupsCreateParams struct {

@@ -107,9 +107,9 @@ Then each team member runs the setup script and pastes both tokens when prompted
 
 The `slackbuzz app create` command sets these up automatically. If creating the app manually:
 
-**Bot token (`xoxb-`):** `chat:write`, `channels:history`, `channels:read`, `emoji:read`, `groups:history`, `groups:read`, `im:history`, `im:read`, `im:write`, `mpim:history`, `mpim:read`, `reactions:read`, `reactions:write`, `users:read`
+**Bot token (`xoxb-`):** `channels:history`, `channels:read`, `chat:write`, `emoji:read`, `files:read`, `files:write`, `groups:history`, `groups:read`, `im:history`, `im:read`, `mpim:history`, `mpim:read`, `reactions:read`, `reactions:write`, `users:read`
 
-**User token (`xoxp-`):** `channels:read`, `chat:write`, `groups:read`, `im:read`, `im:write`, `mpim:read`, `search:read`, `stars:read`, `stars:write`, `users:read`, `users.profile:read`, `users.profile:write`
+**User token (`xoxp-`):** `channels:history`, `channels:read`, `chat:write`, `files:read`, `files:write`, `groups:history`, `groups:read`, `im:history`, `im:read`, `im:write`, `mpim:history`, `mpim:read`, `reactions:read`, `reactions:write`, `search:read`, `todos:read`, `todos:write`, `users.profile:read`, `users.profile:write`, `users:read`
 
 ## Troubleshooting
 

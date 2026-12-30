@@ -101,10 +101,10 @@ func statusRun(f *cmdutil.Factory) error {
 		fmt.Fprintf(ios.Out, "    Bot:  read channels, list users, reactions, system notifications\n")
 	}
 	if userValid {
-		fmt.Fprintf(ios.Out, "    User: send messages (default), search, DMs, stars, profile\n")
+		fmt.Fprintf(ios.Out, "    User: send messages (default), search, DMs, saved items, profile\n")
 	}
 	if !userValid {
-		fmt.Fprintf(ios.Out, "    %s User token not set — sending, search, DMs, and stars unavailable\n", cs.Yellow("!"))
+		fmt.Fprintf(ios.Out, "    %s User token not set — sending, search, DMs, and saved items unavailable\n", cs.Yellow("!"))
 		fmt.Fprintf(ios.Out, "    %s Add with: slackbuzz auth login\n", cs.Gray(" "))
 	} else {
 		fmt.Fprintf(ios.Out, "    %s Messages post as you by default. Use --as-bot to post as the app.\n", cs.Gray("Hint:"))

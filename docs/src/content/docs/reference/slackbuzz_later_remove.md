@@ -5,20 +5,21 @@ description: "Auto-generated reference for slackbuzz later remove"
 
 ## slackbuzz later remove
 
-Unsave a message
+Mark a saved message as done
 
 ### Synopsis
 
-Remove a star/bookmark from a message.
+Mark a saved message as done, which takes it off your list. Slack has no way
+for apps to delete a to-do, so it stays under your completed ones.
 
 ```
-slackbuzz later remove <channel> <timestamp> [flags]
+slackbuzz later remove <channel|user> <timestamp> [flags]
 ```
 
 ### Examples
 
 ```
-  slackbuzz later remove #general 1706000000.000000
+  slackbuzz later remove '#general' 1706000000.000000
 ```
 
 ### Options
@@ -29,5 +30,5 @@ slackbuzz later remove <channel> <timestamp> [flags]
 
 ### SEE ALSO
 
-* [slackbuzz later](/slackbuzz-cli/reference/slackbuzz_later/)	 - Saved/bookmarked items
+* [slackbuzz later](/slackbuzz-cli/reference/slackbuzz_later/)	 - Saved messages and to-dos
 

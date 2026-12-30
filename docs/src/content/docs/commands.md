@@ -22,7 +22,7 @@ The CLI automatically picks the correct token (bot or user) for each command. Yo
 | `dm list` | **User** | Search API (user-only) |
 | `message search`, `file search` | **User** | Search API (user-only) |
 | `file download` | **User** | Files the user can see (`--as-bot` for the bot's) |
-| `later list`, `add`, `remove` | **User** | Stars API (user-only) |
+| `later list`, `add`, `remove` | **User** | To-dos API (user-only) |
 | `status`, `status set`, `clear` | **User** | Profile API (user-only) |
 
 **Override:** Pass `--as-bot` on `message send`, `edit`, or `delete` to post as the bot app instead of the user.
@@ -175,11 +175,13 @@ Quick actions:
 
 ## later
 
-Save messages for follow-up (Slack's "Later" / starred items).
+Save messages for follow-up. These are your to-dos in Slack: items saved here show up there, and the other way round.
+
+Needs the `todos:read` and `todos:write` user scopes. If your app was set up before slackbuzz 0.14, run `slackbuzz app update` once.
 
 ### `later list`
 
-Show your saved/bookmarked messages.
+Show your open to-dos: saved messages and files, ones you wrote, and Salesforce tasks. Completed and snoozed ones are left out.
 
 ```sh
 slackbuzz later list
@@ -193,7 +195,7 @@ slackbuzz later list --json
 
 ### `later add <channel> <timestamp>`
 
-Save a message for later.
+Save a message for later. One you'd already marked as done is reopened.
 
 ```sh
 slackbuzz later add '#general' 1706000000.000000
@@ -201,7 +203,7 @@ slackbuzz later add '#general' 1706000000.000000
 
 ### `later remove <channel> <timestamp>`
 
-Remove a saved message.
+Mark a saved message as done. Slack has no way for apps to delete a to-do.
 
 ```sh
 slackbuzz later remove '#general' 1706000000.000000

@@ -1,16 +1,14 @@
 package later
 
 import (
-	"encoding/json"
+	"context"
+	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
+	"time"
 
 	"github.com/isaacrowntree/slackbuzz-cli/internal/api"
-	"github.com/isaacrowntree/slackbuzz-cli/internal/auth"
+	"github.com/isaacrowntree/slackbuzz-cli/internal/slackapi"
 	"github.com/isaacrowntree/slackbuzz-cli/internal/text"
-	"github.com/isaacrowntree/slackbuzz-cli/pkg/cmd/activity"
 	"github.com/isaacrowntree/slackbuzz-cli/pkg/cmdutil"
 	"github.com/spf13/cobra"
 )
@@ -19,11 +17,12 @@ import (
 func NewCmdLater(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "later <command>",
-		Short: "Saved/bookmarked items",
-		Long: `Manage your saved (starred) items in Slack.
+		Short: "Saved messages and to-dos",
+		Long: `Manage the messages you've saved for later: your to-dos in Slack.
 
-Save messages from activity for follow-up. Uses the stars API.
-Requires a user token (xoxp-) with stars:read and stars:write scopes.`,
+Items saved here show up in Slack, and items saved in Slack show up here.
+Requires a user token (xoxp-) with the todos:read and todos:write scopes. If
+your app was set up before slackbuzz used them, run "slackbuzz app update".`,
 	}
 
 	cmd.AddCommand(newCmdList(f))
@@ -47,7 +46,9 @@ func newCmdList(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "Show saved items",
-		Long:  "List your starred/saved items in Slack.",
+		Long: `List your open to-dos in Slack, newest at the bottom: saved messages and
+files, to-dos you wrote yourself, and Salesforce tasks. Completed and snoozed
+ones are left out.`,
 		Example: `  # Show saved items
   slackbuzz later list
 
@@ -65,269 +66,228 @@ func newCmdList(f *cmdutil.Factory) *cobra.Command {
 	return cmd
 }
 
+// savedItem is a to-do as --json prints it.
 type savedItem struct {
-	Type      string `json:"type"`
-	User      string `json:"user,omitempty"`
-	Channel   string `json:"channel,omitempty"`
+	ID        string `json:"id"`
+	Type      string `json:"type"` // message, file, manual or salesforce_task
 	Text      string `json:"text,omitempty"`
+	Channel   string `json:"channel,omitempty"`
 	Timestamp string `json:"timestamp,omitempty"`
+	Permalink string `json:"permalink,omitempty"`
+	Created   int    `json:"created,omitempty"`
+	Due       int    `json:"due,omitempty"`
 }
 
 func listRun(opts *listOptions) error {
 	ios := opts.factory.IOStreams
 	cs := ios.ColorScheme()
 
-	token, err := auth.GetUserToken()
+	client, err := opts.factory.UserClient()
 	if err != nil {
 		return err
 	}
-
-	// Use raw HTTP because slack-go's StarredItems type may not expose all fields cleanly
-	items, err := fetchStars(token, opts.limit)
+	todos, err := listTodos(context.Background(), client.API, "pending", opts.limit)
 	if err != nil {
-		return err
+		return todoError(err)
 	}
 
-	if len(items) == 0 {
+	if opts.json.WantsJSON() {
+		items := make([]savedItem, 0, len(todos))
+		for _, t := range todos {
+			items = append(items, savedItem{
+				ID: t.ID, Type: t.SourceType, Text: t.Title, Channel: t.ChannelID,
+				Timestamp: t.MessageTS, Permalink: t.Permalink, Created: t.DateCreated, Due: t.DateDue,
+			})
+		}
+		return opts.json.OutputJSON(ios.Out, items)
+	}
+	if len(todos) == 0 {
 		fmt.Fprintln(ios.Out, "No saved items.")
 		return nil
 	}
 
-	if opts.json.WantsJSON() {
-		return opts.json.OutputJSON(ios.Out, items)
-	}
-
-	// Reverse so most recent is at the bottom (natural terminal reading order)
-	for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
-		items[i], items[j] = items[j], items[i]
-	}
-
-	for i, item := range items {
-		ts := activity.ParseSlackTimestamp(item.Timestamp)
-		timeStr := text.RelativeTime(ts)
-
-		msgText := text.FormatSlackText(item.Text)
-
-		channelDisplay := item.Channel
-		if channelDisplay != "" {
-			channelDisplay = "#" + channelDisplay
+	// Newest at the bottom (natural terminal reading order).
+	for i := range todos {
+		t := todos[len(todos)-1-i]
+		when := "saved " + text.RelativeTime(time.Unix(int64(t.DateCreated), 0))
+		if t.DateDue > 0 {
+			when += ", due " + time.Unix(int64(t.DateDue), 0).Format("2 Jan 2006")
 		}
-
-		fmt.Fprintf(ios.Out, "  %d.  @%s in %-18s %s\n",
-			i+1,
-			cs.Bold(item.User),
-			cs.Cyan(channelDisplay),
-			cs.Gray(timeStr),
-		)
-		fmt.Fprintf(ios.Out, "      %q\n\n", msgText)
+		fmt.Fprintf(ios.Out, "  %d.  %s  %s\n", i+1, cs.Bold(t.SourceType), cs.Gray(when))
+		fmt.Fprintf(ios.Out, "      %s\n", text.FormatSlackText(t.Title))
+		if t.ChannelID != "" && t.MessageTS != "" {
+			fmt.Fprintf(ios.Out, "      %s\n", cs.Gray(t.ChannelID+" "+t.MessageTS))
+		}
+		if t.Permalink != "" {
+			fmt.Fprintf(ios.Out, "      %s\n", cs.Cyan(t.Permalink))
+		}
+		fmt.Fprintln(ios.Out)
 	}
-
-	fmt.Fprintf(ios.Out, "%s\n", text.Pluralize(len(items), "saved item"))
-
+	fmt.Fprintf(ios.Out, "%s\n", text.Pluralize(len(todos), "saved item"))
 	return nil
-}
-
-// fetchStars calls stars.list via HTTP with the user token.
-func fetchStars(token string, limit int) ([]savedItem, error) {
-	v := url.Values{}
-	v.Set("token", token)
-	v.Set("count", fmt.Sprintf("%d", limit))
-
-	resp, err := http.PostForm("https://slack.com/api/stars.list", v)
-	if err != nil {
-		return nil, fmt.Errorf("stars.list failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
-	}
-
-	var result starsListResponse
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w", err)
-	}
-
-	if !result.OK {
-		return nil, fmt.Errorf("stars.list error: %s", result.Error)
-	}
-
-	items := make([]savedItem, 0, len(result.Items))
-	for _, star := range result.Items {
-		if star.Type != "message" {
-			continue
-		}
-		items = append(items, savedItem{
-			Type:      star.Type,
-			User:      star.Message.Username,
-			Channel:   star.Channel,
-			Text:      star.Message.Text,
-			Timestamp: star.Message.Timestamp,
-		})
-	}
-
-	return items, nil
-}
-
-type starsListResponse struct {
-	OK    bool   `json:"ok"`
-	Error string `json:"error,omitempty"`
-	Items []struct {
-		Type    string `json:"type"`
-		Channel string `json:"channel"`
-		Message struct {
-			Text      string `json:"text"`
-			Username  string `json:"username"`
-			Timestamp string `json:"ts"`
-		} `json:"message"`
-	} `json:"items"`
 }
 
 // --- add ---
 
-type addOptions struct {
-	factory *cmdutil.Factory
-	channel string
-	ts      string
-}
-
 func newCmdAdd(f *cmdutil.Factory) *cobra.Command {
-	opts := &addOptions{factory: f}
-
-	cmd := &cobra.Command{
-		Use:               "add <channel> <timestamp>",
-		Short:             "Save a message for later",
-		Long:              "Star/bookmark a message by channel and timestamp.",
-		Example:           `  slackbuzz later add #general 1706000000.000000`,
+	return &cobra.Command{
+		Use:   "add <channel|user> <timestamp>",
+		Short: "Save a message for later",
+		Long: `Save a message to your to-dos in Slack. A message you'd already marked as done
+is reopened.`,
+		Example: `  slackbuzz later add '#general' 1706000000.000000
+  slackbuzz later add @alice 1706000000.000000`,
 		Args:              cobra.ExactArgs(2),
 		PersistentPreRunE: cmdutil.NeedsUserToken(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			opts.channel = args[0]
-			opts.ts = args[1]
-			return addRun(opts)
+			return changeRun(f, args[0], args[1], addTodo)
 		},
 	}
-
-	return cmd
 }
 
-func addRun(opts *addOptions) error {
-	ios := opts.factory.IOStreams
-	cs := ios.ColorScheme()
-
-	client, err := opts.factory.UserClient()
+// addTodo saves a message and says what happened.
+func addTodo(ctx context.Context, c *slackapi.Client, channelID, ts string) (string, error) {
+	_, err := slackapi.TodosCreate(ctx, c, &slackapi.TodosCreateParams{ChannelID: channelID, MessageTS: ts})
+	if err == nil {
+		return "Saved", nil
+	}
+	var apiErr *slackapi.APIError
+	if !errors.As(err, &apiErr) || apiErr.Code != "already_saved" {
+		return "", err
+	}
+	// It may be saved but done, which would leave it out of the user's list.
+	done, err := findTodo(ctx, c, "completed", channelID, ts)
 	if err != nil {
-		return err
+		return "", err
 	}
-
-	resolver := api.NewResolver(client.API)
-	channelID, err := resolver.ResolveChannel(opts.channel)
-	if err != nil {
-		return err
+	if done == nil {
+		return "Already saved", nil
 	}
-
-	token, err := auth.GetUserToken()
-	if err != nil {
-		return err
+	if _, err := slackapi.TodosUpdate(ctx, c, &slackapi.TodosUpdateParams{TodoID: done.ID, Status: "pending"}); err != nil {
+		return "", err
 	}
-
-	if err := starAction(token, "stars.add", channelID, opts.ts); err != nil {
-		return err
-	}
-
-	fmt.Fprintf(ios.Out, "%s Saved message %s in %s\n",
-		cs.Green("✓"), opts.ts, opts.channel)
-	return nil
+	return "Reopened", nil
 }
 
 // --- remove ---
 
-type removeOptions struct {
-	factory *cmdutil.Factory
-	channel string
-	ts      string
-}
-
 func newCmdRemove(f *cmdutil.Factory) *cobra.Command {
-	opts := &removeOptions{factory: f}
-
-	cmd := &cobra.Command{
-		Use:               "remove <channel> <timestamp>",
-		Short:             "Unsave a message",
-		Long:              "Remove a star/bookmark from a message.",
-		Example:           `  slackbuzz later remove #general 1706000000.000000`,
+	return &cobra.Command{
+		Use:   "remove <channel|user> <timestamp>",
+		Short: "Mark a saved message as done",
+		Long: `Mark a saved message as done, which takes it off your list. Slack has no way
+for apps to delete a to-do, so it stays under your completed ones.`,
+		Example:           `  slackbuzz later remove '#general' 1706000000.000000`,
 		Args:              cobra.ExactArgs(2),
 		PersistentPreRunE: cmdutil.NeedsUserToken(f),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			opts.channel = args[0]
-			opts.ts = args[1]
-			return removeRun(opts)
+			return changeRun(f, args[0], args[1], completeTodo)
 		},
 	}
-
-	return cmd
 }
 
-func removeRun(opts *removeOptions) error {
-	ios := opts.factory.IOStreams
-	cs := ios.ColorScheme()
+// completeTodo marks a saved message as done.
+func completeTodo(ctx context.Context, c *slackapi.Client, channelID, ts string) (string, error) {
+	for _, status := range []string{"pending", "snoozed"} {
+		t, err := findTodo(ctx, c, status, channelID, ts)
+		if err != nil {
+			return "", err
+		}
+		if t == nil {
+			continue
+		}
+		if _, err := slackapi.TodosUpdate(ctx, c, &slackapi.TodosUpdateParams{TodoID: t.ID, Status: "completed"}); err != nil {
+			return "", err
+		}
+		return "Marked as done:", nil
+	}
+	return "", fmt.Errorf("message %s isn't in your saved items (see `slackbuzz later list`)", ts)
+}
 
-	client, err := opts.factory.UserClient()
+// --- shared ---
+
+// changeRun resolves the target as the user, applies a change to the to-do for
+// that message, and reports it.
+func changeRun(f *cmdutil.Factory, target, ts string, change func(context.Context, *slackapi.Client, string, string) (string, error)) error {
+	ios := f.IOStreams
+	client, err := f.UserClient()
 	if err != nil {
 		return err
 	}
-
-	resolver := api.NewResolver(client.API)
-	channelID, err := resolver.ResolveChannel(opts.channel)
+	channelID, _, err := api.NewResolver(client.API).ResolveTarget(target)
 	if err != nil {
-		return err
+		return fmt.Errorf("%s", api.FormatResolveError(err, target))
 	}
-
-	token, err := auth.GetUserToken()
+	done, err := change(context.Background(), client.API, channelID, ts)
 	if err != nil {
-		return err
+		return todoError(err)
 	}
-
-	if err := starAction(token, "stars.remove", channelID, opts.ts); err != nil {
-		return err
-	}
-
-	fmt.Fprintf(ios.Out, "%s Removed saved message %s in %s\n",
-		cs.Green("✓"), opts.ts, opts.channel)
+	fmt.Fprintf(ios.Out, "%s %s message %s in %s\n", ios.ColorScheme().Green("✓"), done, ts, target)
 	return nil
 }
 
-// starAction calls stars.add or stars.remove via HTTP.
-func starAction(token, method, channel, timestamp string) error {
-	v := url.Values{}
-	v.Set("token", token)
-	v.Set("channel", channel)
-	v.Set("timestamp", timestamp)
+// maxTodoPage is Slack's limit on todos.list's page size.
+const maxTodoPage = 50
 
-	apiURL := fmt.Sprintf("https://slack.com/api/%s", method)
-	resp, err := http.PostForm(apiURL, v)
-	if err != nil {
-		return fmt.Errorf("%s failed: %w", method, err)
+// eachTodo walks the user's to-dos with a status, newest first, until visit
+// returns false.
+func eachTodo(ctx context.Context, c *slackapi.Client, status string, pageSize int, visit func(*slackapi.Todo) bool) error {
+	params := &slackapi.TodosListParams{
+		Status: status, SortBy: "date_created", SortDirection: "desc", Limit: min(pageSize, maxTodoPage),
 	}
-	defer resp.Body.Close()
+	for {
+		resp, err := slackapi.TodosList(ctx, c, params)
+		if err != nil {
+			return err
+		}
+		for _, t := range resp.Todos {
+			if !visit(t) {
+				return nil
+			}
+		}
+		next := resp.BaseResponse.ResponseMetadata.NextCursor
+		if next == "" || next == params.Cursor {
+			return nil
+		}
+		params.Cursor = next
+	}
+}
 
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return fmt.Errorf("failed to read response: %w", err)
+func listTodos(ctx context.Context, c *slackapi.Client, status string, limit int) ([]*slackapi.Todo, error) {
+	if limit < 1 {
+		return nil, fmt.Errorf("--limit must be at least 1")
 	}
+	var todos []*slackapi.Todo
+	err := eachTodo(ctx, c, status, limit, func(t *slackapi.Todo) bool {
+		todos = append(todos, t)
+		return len(todos) < limit
+	})
+	return todos, err
+}
 
-	var result struct {
-		OK    bool   `json:"ok"`
-		Error string `json:"error,omitempty"`
-	}
-	if err := json.Unmarshal(body, &result); err != nil {
-		return fmt.Errorf("failed to parse response: %w", err)
-	}
+// findTodo returns the to-do for a message, or nil if there isn't one.
+func findTodo(ctx context.Context, c *slackapi.Client, status, channelID, ts string) (*slackapi.Todo, error) {
+	var found *slackapi.Todo
+	err := eachTodo(ctx, c, status, maxTodoPage, func(t *slackapi.Todo) bool {
+		if t.ChannelID == channelID && t.MessageTS == ts {
+			found = t
+		}
+		return found == nil
+	})
+	return found, err
+}
 
-	if !result.OK {
-		return fmt.Errorf("%s error: %s", method, result.Error)
+// todoError explains the failures particular to the to-dos API.
+func todoError(err error) error {
+	var apiErr *slackapi.APIError
+	if !errors.As(err, &apiErr) {
+		return err
 	}
-
-	return nil
+	switch apiErr.Code {
+	case slackapi.CodeMissingScope:
+		return fmt.Errorf("%w\nSaved items need the todos:read and todos:write scopes. Run 'slackbuzz app update' to add them and sign in again", err)
+	case "feature_not_enabled":
+		return fmt.Errorf("to-dos aren't available in this Slack workspace: %w", err)
+	}
+	return fmt.Errorf("%s: %s", apiErr.Method, api.FormatError(err))
 }

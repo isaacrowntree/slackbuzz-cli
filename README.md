@@ -17,7 +17,7 @@ A command-line tool for working with Slack messages, channels, and cross-tool wo
 - **File upload & search** -- attach files to a message (`send --file`), upload several as one message (thread support), search and delete files
 - **Thread support** -- read and reply to threads
 - **Reactions** -- add and remove reactions, see reactions inline in activity views
-- **Saved items** -- save messages for later and manage your bookmarks
+- **Saved items** -- save messages to your Slack to-dos and tick them off
 - **Status management** -- set, view, and clear your Slack status from the terminal
 - **DM conversations** -- list and browse direct message conversations
 - **Slack deeplinks** -- clickable links that open items directly in the Slack app
@@ -31,7 +31,7 @@ A command-line tool for working with Slack messages, channels, and cross-tool wo
 - **Secure credentials** -- tokens stored in the system keyring with plaintext fallback
 - **Fuzzy resolution** -- `@michell` → @michelle, `#stand` → #stand-up; "Did you mean: …?" suggestions on miss
 - **Recent context** -- `slackbuzz dm` (no args) shows recently-active DMs; `message list/send` records targets for default-on-next-invoke
-- **Spec-driven** -- 176 Slack methods generated from Slack's OpenAPI spec (plus our additions for newer ones); manifest auto-derived from method usage so scope drift is structurally impossible
+- **Spec-driven** -- 179 Slack methods generated from Slack's OpenAPI spec (plus our additions for newer ones); manifest auto-derived from method usage so scope drift is structurally impossible
 - **Self-updating manifest** -- `slackbuzz app update` pushes the latest scope set to your existing Slack app and walks through reinstall + new tokens
 
 ## Installation
@@ -114,9 +114,9 @@ The script installs slackbuzz, sets up the Claude Code skill, and walks through 
 | `slackbuzz activity --all --since 1d` | Everything from the last day |
 | `slackbuzz threads` | Show threads you're participating in |
 | `slackbuzz dm list` | List DM conversations with recent activity |
-| `slackbuzz later list` | Show saved/bookmarked messages |
+| `slackbuzz later list` | Show saved messages and to-dos |
 | `slackbuzz later add <channel> <ts>` | Save a message for later |
-| `slackbuzz later remove <channel> <ts>` | Unsave a message |
+| `slackbuzz later remove <channel> <ts>` | Mark a saved message as done |
 
 ### Messaging
 
