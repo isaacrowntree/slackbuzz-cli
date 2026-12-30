@@ -110,9 +110,10 @@ func parseDownloadTarget(arg string) (downloadTarget, error) {
 	return downloadTarget{}, fmt.Errorf("no file ID or message in link %q", arg)
 }
 
-// safeName keeps a Slack file name inside the output directory.
+// safeName keeps a Slack file name inside the output directory. Colons go too:
+// on Windows "C:name" is a path on another drive.
 func safeName(name, id string) string {
-	name = strings.NewReplacer("/", "_", "\\", "_", "\x00", "").Replace(name)
+	name = strings.NewReplacer("/", "_", "\\", "_", ":", "_", "\x00", "").Replace(name)
 	name = strings.TrimLeft(strings.TrimSpace(name), ".")
 	if name == "" {
 		return id
@@ -146,7 +147,8 @@ func runDownload(f *cmdutil.Factory, opts *downloadOptions, args []string) error
 			fmt.Fprintf(ios.Out, "%s Saved %s\n", ios.ColorScheme().Green("✓"), res.Path)
 		}
 	})
-	if errors.Is(err, slackapi.ErrDownloadAuth) {
+	// The client's transport turns a 401 into its own error.
+	if errors.Is(err, slackapi.ErrDownloadAuth) || api.IsAuthExpired(err) {
 		err = fmt.Errorf("%w\nRun 'slackbuzz auth status' to check the token, or try the other one (--as-bot switches to the bot's)", err)
 	}
 	// Report what was saved even when something failed.
@@ -178,12 +180,12 @@ func downloadAll(ctx context.Context, client *api.Client, targets []downloadTarg
 			if seen[file.ID] {
 				continue
 			}
-			seen[file.ID] = true
 			res, err := saveFile(ctx, client, file, opts, taken)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", file.ID, err))
 				continue
 			}
+			seen[file.ID] = true
 			results = append(results, res)
 			saved(res)
 		}
@@ -260,8 +262,7 @@ func destination(file *slackapi.File, opts *downloadOptions, taken map[string]bo
 	withID := strings.TrimSuffix(name, ext) + "-" + file.ID + ext
 	for _, n := range []string{name, withID} {
 		// Case-folded, since macOS and Windows treat A.png and a.png as one file.
-		key := strings.ToLower(n)
-		if taken[key] {
+		if taken[strings.ToLower(n)] {
 			continue
 		}
 		dest := filepath.Join(opts.outDir, n)
@@ -272,7 +273,6 @@ func destination(file *slackapi.File, opts *downloadOptions, taken map[string]bo
 				return "", err
 			}
 		}
-		taken[key] = true
 		return dest, nil
 	}
 	return "", fmt.Errorf("%s already exists (use --force to overwrite)", filepath.Join(opts.outDir, withID))
@@ -328,5 +328,6 @@ func saveFile(ctx context.Context, client *api.Client, file *slackapi.File, opts
 	if err := os.Rename(tmp.Name(), dest); err != nil {
 		return downloadResult{}, err
 	}
+	taken[strings.ToLower(filepath.Base(dest))] = true
 	return downloadResult{ID: file.ID, Name: file.Name, Path: dest, Size: n}, nil
 }

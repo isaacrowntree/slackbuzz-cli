@@ -42,6 +42,7 @@ func TestSafeName(t *testing.T) {
 	assert.Equal(t, "a_b.pdf", safeName("a/b.pdf", "F1"))
 	assert.Equal(t, "_.._etc_passwd", safeName("../../etc/passwd", "F1"))
 	assert.NotContains(t, safeName("../../etc/passwd", "F1"), "/")
+	assert.Equal(t, "C_report.pdf", safeName("C:report.pdf", "F1"))
 	assert.Equal(t, "F1", safeName("", "F1"))
 	assert.Equal(t, "F1", safeName("..", "F1"))
 }
@@ -67,6 +68,8 @@ func fakeSlack(t *testing.T, files map[string]map[string]any, msgFiles ...map[st
 			}
 		case r.URL.Path == "/api/conversations.history":
 			reply(map[string]any{"ok": true, "messages": []any{map[string]any{"ts": "1.000001", "files": msgFiles}}})
+		case r.URL.Path == "/broken":
+			rec.WriteHeader(http.StatusInternalServerError)
 		case r.URL.Host == "files.slack.com":
 			_, _ = rec.WriteString("body of " + filepath.Base(r.URL.Path))
 		default:
@@ -138,6 +141,19 @@ func TestDownloadAll_KeepsGoingAfterFailures(t *testing.T) {
 
 	entries, _ := os.ReadDir(dir)
 	assert.Len(t, entries, 2, "no temp files left behind")
+}
+
+// A failed download claims neither its name nor its ID.
+func TestDownloadAll_FailureFreesNameAndID(t *testing.T) {
+	broken := map[string]any{"id": "F1", "name": "image.png", "url_private_download": "https://files.slack.com/broken"}
+	client := fakeSlack(t, map[string]map[string]any{"F1": hosted("F1", "image.png"), "F2": hosted("F2", "image.png")}, broken)
+	dir := t.TempDir()
+	targets := append([]downloadTarget{{channel: "C1", ts: "1.000001"}}, ids("F2", "F1")...)
+	res, err := downloadAll(context.Background(), client, targets, &downloadOptions{outDir: dir}, func(downloadResult) {})
+	assert.ErrorContains(t, err, "HTTP 500")
+	require.Len(t, res, 2)
+	assert.Equal(t, filepath.Join(dir, "image.png"), res[0].Path)
+	assert.Equal(t, "body of F1", readFile(t, res[1].Path))
 }
 
 func TestDownloadAll_MessageWithBareFileID(t *testing.T) {
