@@ -245,7 +245,7 @@ func eachTodo(ctx context.Context, c *slackapi.Client, status string, pageSize i
 				return nil
 			}
 		}
-		next := resp.BaseResponse.ResponseMetadata.NextCursor
+		next := resp.ResponseMetadata.NextCursor
 		if next == "" || next == params.Cursor {
 			return nil
 		}
