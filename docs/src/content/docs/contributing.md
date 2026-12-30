@@ -67,7 +67,7 @@ pkg/
     completion/       Shell completions
     digest/           Cross-tool morning briefing
     dm/               DM conversation listing
-    later/            Saved/bookmarked items
+    later/            Saved messages and to-dos
     message/          list, send, search
     notify/           Block Kit notifications
     react/            Emoji reactions

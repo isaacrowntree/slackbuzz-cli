@@ -56,6 +56,25 @@ func injectSyntheticDefinitions(s *spec) {
 		}
 	}
 
+	// To-do object — returned by the todos.* methods in missingMethods.
+	s.Definitions["objs_todo"] = schema{
+		Type:  json.RawMessage(`"object"`),
+		Title: "To-do Object (from Slack's method reference; newer than the spec)",
+		Properties: map[string]*schema{
+			"id":                 {Type: json.RawMessage(`"string"`)},
+			"title":              {Type: json.RawMessage(`"string"`)},
+			"status":             {Type: json.RawMessage(`"string"`)},
+			"source_type":        {Type: json.RawMessage(`"string"`)},
+			"channel_id":         {Type: json.RawMessage(`"string"`)},
+			"message_ts":         {Type: json.RawMessage(`"string"`)},
+			"permalink":          {Type: json.RawMessage(`"string"`)},
+			"date_created":       {Type: json.RawMessage(`"integer"`)},
+			"date_due":           {Type: json.RawMessage(`"integer"`)},
+			"date_completed":     {Type: json.RawMessage(`"integer"`)},
+			"date_snoozed_until": {Type: json.RawMessage(`"integer"`)},
+		},
+	}
+
 	// User object — Slack's spec defines objs_user as empty (no type, no
 	// properties), so the generator skips it and refs to it fall back to
 	// json.RawMessage. Synthesise a minimal-but-useful User type from the
@@ -261,6 +280,8 @@ func skipWhitespace(b []byte) []byte {
 //
 //   - files.getUploadURLExternal and files.completeUploadExternal replaced
 //     files.upload (deprecated 2025, now method_deprecated).
+//   - todos.create, todos.list and todos.update (December 2026) replaced the
+//     stars.* methods, whose items users can no longer see in Slack.
 //   - search.files was never in the spec. Its response is left unmodelled,
 //     like search.messages in the spec; callers decode Raw.
 //
@@ -271,6 +292,53 @@ func skipWhitespace(b []byte) []byte {
 // out of keyword results, and needs new search:read.* scopes, so every user
 // would have to reinstall. Slack has given no removal date for the old ones.
 const missingMethods = `{
+  "/todos.create": {"post": {
+    "operationId": "todos_create",
+    "description": "Creates a to-do for the calling user, either free text or from a Slack message.",
+    "parameters": [
+      {"name": "title", "in": "formData", "type": "string", "description": "Plain-text title, 1-500 characters. Required for a free-text to-do, ignored for a message."},
+      {"name": "date_due", "in": "formData", "type": "integer", "description": "When the to-do is due, as a Unix timestamp in seconds."},
+      {"name": "channel_id", "in": "formData", "type": "string", "description": "Channel of the source message. Needs message_ts."},
+      {"name": "message_ts", "in": "formData", "type": "string", "description": "Timestamp of the source message. Needs channel_id."}
+    ],
+    "responses": {"200": {"description": "Typical success response", "schema": {"type": "object", "required": ["ok"], "properties": {
+      "ok": {"$ref": "#/definitions/defs_ok_true"},
+      "todo": {"$ref": "#/definitions/objs_todo"}
+    }}}},
+    "security": [{"slackAuth": ["todos:write"]}]
+  }},
+  "/todos.list": {"post": {
+    "operationId": "todos_list",
+    "description": "Returns the user's to-dos, including messages and files they've saved.",
+    "parameters": [
+      {"name": "status", "in": "formData", "type": "string", "description": "One of pending (default), completed, snoozed, all."},
+      {"name": "sort_by", "in": "formData", "type": "string", "description": "One of date_due (default), date_created."},
+      {"name": "sort_direction", "in": "formData", "type": "string", "description": "One of asc (default), desc."},
+      {"name": "limit", "in": "formData", "type": "integer", "description": "Number of to-dos per page, 1-50. Defaults to 20."},
+      {"name": "cursor", "in": "formData", "type": "string", "description": "next_cursor from the previous page."}
+    ],
+    "responses": {"200": {"description": "Typical success response", "schema": {"type": "object", "required": ["ok"], "properties": {
+      "ok": {"$ref": "#/definitions/defs_ok_true"},
+      "todos": {"type": "array", "items": {"$ref": "#/definitions/objs_todo"}}
+    }}}},
+    "security": [{"slackAuth": ["todos:read"]}]
+  }},
+  "/todos.update": {"post": {
+    "operationId": "todos_update",
+    "description": "Updates one of the user's to-dos.",
+    "parameters": [
+      {"name": "todo_id", "in": "formData", "required": true, "type": "string", "description": "The to-do to update, from todos.list or todos.create."},
+      {"name": "status", "in": "formData", "type": "string", "description": "One of pending, completed, snoozed. snoozed needs date_snoozed_until."},
+      {"name": "title", "in": "formData", "type": "string", "description": "New title, for manual to-dos only."},
+      {"name": "date_due", "in": "formData", "type": "integer", "description": "New due date as a Unix timestamp in seconds."},
+      {"name": "date_snoozed_until", "in": "formData", "type": "integer", "description": "When a snoozed to-do resurfaces, as a Unix timestamp in seconds."}
+    ],
+    "responses": {"200": {"description": "Typical success response", "schema": {"type": "object", "required": ["ok"], "properties": {
+      "ok": {"$ref": "#/definitions/defs_ok_true"},
+      "todo": {"$ref": "#/definitions/objs_todo"}
+    }}}},
+    "security": [{"slackAuth": ["todos:write"]}]
+  }},
   "/search.files": {"get": {
     "operationId": "search_files",
     "description": "Searches for files matching a query.",

@@ -162,6 +162,8 @@ var userOnlyScopes = map[string]bool{
 	"search:read": true,
 	"stars:read":  true,
 	"stars:write": true,
+	"todos:read":  true,
+	"todos:write": true,
 }
 
 // classifyScopes splits a flat set of scopes into bot-side and user-side
@@ -232,8 +234,6 @@ var baselineUserScopes = []string{
 	"files:read",
 	"files:write",
 	"search:read",
-	"stars:read",
-	"stars:write",
 	"im:write",
 }
 

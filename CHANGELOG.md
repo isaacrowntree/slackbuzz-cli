@@ -25,6 +25,14 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **`later` uses Slack's to-dos** instead of stars, which Slack deprecated in
+  2023 and stopped showing to users. Saved items now appear in Slack, and
+  `later list` also shows files and to-dos added there. `later remove` marks an
+  item done (Slack has no delete) and `later add` reopens one. Both accept
+  `@user` as well as a channel. **Run `slackbuzz app update` once** to grant
+  `todos:read` and `todos:write`; other commands work without it.
+  `later list --json` adds `id`, `permalink`, `created` and `due`, drops
+  `user`, and prints `[]` when empty.
 - **`search.files` is generated** like every other Slack method, from an entry
   in `cmd/gen-api/patches.go`, replacing the hand-written wrapper. No change to
   `file search`.

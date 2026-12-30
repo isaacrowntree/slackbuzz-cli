@@ -50,8 +50,8 @@ var userScopes = []string{
 	"reactions:read",
 	"reactions:write",
 	"search:read",
-	"stars:read",
-	"stars:write",
+	"todos:read",
+	"todos:write",
 	"users.profile:read",
 	"users.profile:write",
 	"users:read",
@@ -78,6 +78,9 @@ var userScopes = []string{
 //   - reactions.remove
 //   - search.files
 //   - search.messages
+//   - todos.create
+//   - todos.list
+//   - todos.update
 //   - users.info
 //   - users.list
 

@@ -216,12 +216,16 @@ slackbuzz status clear
 
 ## Saved Items
 
-These use Slack's old stars, **not** Slack's "Later" view. Slack deprecated
-stars in 2023: the CLI can still add and list them, but the user can't see them
-in Slack. Don't use `later add` for a reminder the user expects to find there.
+These are the user's to-dos in Slack, so what you save shows up there and what
+they save shows up here. `list` shows open ones: saved messages and files,
+to-dos they wrote, and Salesforce tasks. `remove` marks the message done (Slack
+has no delete), and `add` reopens one that was done.
+
+If these fail with `missing_scope`, the app predates the `todos:*` scopes: have
+the user run `slackbuzz app update`.
 
 ```bash
-# List saved messages
+# List open saved items (--json: id, type, text, channel, timestamp, permalink, created, due)
 slackbuzz later list
 
 # Save/unsave a message
@@ -284,7 +288,7 @@ The CLI automatically selects the correct token for each command. You do not nee
 | `dm list` | **User** | Slack search API (user-only) |
 | `message search`, `file search` | **User** | Slack search API (user-only) |
 | `file download` | **User** | Files the user can see (`--as-bot` for the bot's) |
-| `later list`, `add`, `remove` | **User** | Stars API (user-only) |
+| `later list`, `add`, `remove` | **User** | To-dos API (user-only) |
 | `status`, `status set`, `clear` | **User** | Profile API (user-only) |
 
 **Override:** Pass `--as-bot` on `message send`, `edit`, `delete`, `file delete` or `file download` to act as the bot app instead of the user. Only do this when explicitly requested.
@@ -430,7 +434,7 @@ The CLI is generated from Slack's published OpenAPI 2.0 spec (committed to
 `api/specs/slack_web.json`). Slack archived that spec in its October 2020 state,
 so newer methods are added in `cmd/gen-api/patches.go`:
 
-- **`make api-gen`** regenerates the typed Slack client (176 methods).
+- **`make api-gen`** regenerates the typed Slack client (179 methods).
 - **`make manifest-gen`** AST-walks `pkg/cmd/` for `slackapi.<Method>(...)`
   calls and writes the corresponding scope union to `pkg/cmd/app/manifest.go`.
 - **`make verify-gen`** runs both and fails CI if generated artifacts have
@@ -442,6 +446,6 @@ Most surface area is generated; the hand-written pieces are:
 - `internal/slackapi/client.go` — transport (`Do`, error envelope, sentinel errors)
 - `internal/slackapi/blocks.go` — Block Kit composition helpers
 - `internal/slackapi/files.go` — the external upload flow (`UploadFiles`: every file uploaded, then shared in one `files.completeUploadExternal`, so they post as one message) and `DownloadFile` (bearer-auth GET of `url_private_download`, only ever to Slack hosts; refusals → `ErrDownloadAuth`)
-- `cmd/gen-api/patches.go` — methods the spec lacks (external uploads, `search.files`) and narrow spec-quirk fixups (inline-vs-ref drift, nullable tuples)
+- `cmd/gen-api/patches.go` — methods the spec lacks (external uploads, to-dos, `search.files`) and narrow spec-quirk fixups (inline-vs-ref drift, nullable tuples)
 
 See [Architecture](https://isaacrowntree.com/slackbuzz-cli/architecture/) for the complete design.

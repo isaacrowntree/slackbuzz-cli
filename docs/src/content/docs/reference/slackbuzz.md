@@ -34,7 +34,7 @@ CHANNELS & USERS
   slackbuzz user list            List workspace members
 
 SAVED ITEMS & STATUS
-  slackbuzz later list           Show saved/bookmarked messages
+  slackbuzz later list           Show saved messages and to-dos
   slackbuzz status               View or set your Slack status
 
 TIPS
@@ -58,7 +58,7 @@ TIPS
 * [slackbuzz dm](/slackbuzz-cli/reference/slackbuzz_dm/)	 - Direct message management
 * [slackbuzz doctor](/slackbuzz-cli/reference/slackbuzz_doctor/)	 - Check token health and required scopes
 * [slackbuzz file](/slackbuzz-cli/reference/slackbuzz_file/)	 - Search, download, upload, and manage files
-* [slackbuzz later](/slackbuzz-cli/reference/slackbuzz_later/)	 - Saved/bookmarked items
+* [slackbuzz later](/slackbuzz-cli/reference/slackbuzz_later/)	 - Saved messages and to-dos
 * [slackbuzz message](/slackbuzz-cli/reference/slackbuzz_message/)	 - Send and read Slack messages
 * [slackbuzz notify](/slackbuzz-cli/reference/slackbuzz_notify/)	 - Send formatted notifications
 * [slackbuzz react](/slackbuzz-cli/reference/slackbuzz_react/)	 - React to a message

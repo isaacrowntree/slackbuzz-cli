@@ -9,7 +9,9 @@ Show saved items
 
 ### Synopsis
 
-List your starred/saved items in Slack.
+List your open to-dos in Slack, newest at the bottom: saved messages and
+files, to-dos you wrote yourself, and Salesforce tasks. Completed and snoozed
+ones are left out.
 
 ```
 slackbuzz later list [flags]
@@ -37,5 +39,5 @@ slackbuzz later list [flags]
 
 ### SEE ALSO
 
-* [slackbuzz later](/slackbuzz-cli/reference/slackbuzz_later/)	 - Saved/bookmarked items
+* [slackbuzz later](/slackbuzz-cli/reference/slackbuzz_later/)	 - Saved messages and to-dos
 

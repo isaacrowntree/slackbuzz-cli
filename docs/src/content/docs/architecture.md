@@ -22,7 +22,7 @@ internal/
     blocks.go                  # block-kit composition helpers
     files.go                   # UploadFiles: generated upload calls + the presigned byte upload
     types.go                   # hand-written helper types
-    types.gen.go               # generated: 21 shared structs + 176 method param/response types
+    types.gen.go               # generated: 22 shared structs + 179 method param/response types
     operations.gen.go          # generated: one wrapper per Slack method
     scopes.gen.go              # generated: method → required scopes map
   api/                       # transport-level concerns wrapping slackapi
@@ -54,9 +54,9 @@ api/specs/slack_web.json│    cmd/gen-api              │
                                                          ▼
                         ┌─────────────────────────────────────────────────┐
                         │ internal/slackapi/                              │
-                        │   types.gen.go      (176 method param/response  │
-                        │                       structs + 21 shared types)│
-                        │   operations.gen.go (176 wrapper functions)     │
+                        │   types.gen.go      (179 method param/response  │
+                        │                       structs + 22 shared types)│
+                        │   operations.gen.go (179 wrapper functions)     │
                         │   scopes.gen.go     (method → []scope map)      │
                         └────────────────────────┬────────────────────────┘
                                                  │
@@ -87,7 +87,7 @@ Slack's OpenAPI spec has a handful of consistent quirks that hurt generated-code
 - **Empty `objs_user`** — same problem, no fields in the spec. Patches inject a synthetic `objs_user` with the fields commands actually consume (id, name, deleted, profile ref).
 - **Inline topic/purpose objects** — `objs_channel.topic` and `.purpose` are `{value, creator, last_set}` inline. Patches synthesise `objs_topic_purpose` and rewrite the refs so callers get `*TopicPurpose` instead of `map[string]any`.
 - **Nullable scalars as tuple-items** — `{"items":[{$ref}, {type:"null"}]}` instead of OpenAPI 3's `nullable: true`. The generator's `goTypeForSchema` peels these back to the underlying primitive.
-- **Missing methods** — the spec predates `files.getUploadURLExternal` and `files.completeUploadExternal`, which replaced the now-deprecated `files.upload`, and never listed `search.files`. Patches add all three and drop `files.upload`, so they get generated wrappers like every other method.
+- **Missing methods** — the spec predates `files.getUploadURLExternal` and `files.completeUploadExternal`, which replaced the now-deprecated `files.upload`, and the `todos.*` methods, and never listed `search.files`. Patches add them all and drop `files.upload`, so they get generated wrappers like every other method.
 - **Timestamp number-vs-string** — `ts`, `latest`, `oldest`, `thread_ts` are typed as `number` but sub-second precision matters; treated as `string` everywhere.
 
 Each patch lives in `cmd/gen-api/patches.go` with a comment explaining what it changes and why. Patches are organised into:
