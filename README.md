@@ -31,7 +31,7 @@ A command-line tool for working with Slack messages, channels, and cross-tool wo
 - **Secure credentials** -- tokens stored in the system keyring with plaintext fallback
 - **Fuzzy resolution** -- `@michell` → @michelle, `#stand` → #stand-up; "Did you mean: …?" suggestions on miss
 - **Recent context** -- `slackbuzz dm` (no args) shows recently-active DMs; `message list/send` records targets for default-on-next-invoke
-- **Spec-driven** -- 174 Slack methods generated from Slack's OpenAPI spec; manifest auto-derived from method usage so scope drift is structurally impossible
+- **Spec-driven** -- 176 Slack methods generated from Slack's OpenAPI spec (plus our additions for newer ones); manifest auto-derived from method usage so scope drift is structurally impossible
 - **Self-updating manifest** -- `slackbuzz app update` pushes the latest scope set to your existing Slack app and walks through reinstall + new tokens
 
 ## Installation
@@ -238,7 +238,7 @@ All list and view commands support `--json` for machine-readable output, and `--
 ```sh
 slackbuzz activity --json
 slackbuzz channel list --json --jq '.[].name'
-slackbuzz message list #general --json
+slackbuzz message list '#general' --json
 ```
 
 ## Using with AI coding agents
@@ -250,16 +250,16 @@ The CLI is designed to work well with AI agents like Claude Code, GitHub Copilot
 slackbuzz activity --json
 
 # AI agent reads messages in a specific channel
-slackbuzz message list #engineering --json --limit 10
+slackbuzz message list '#engineering' --json --limit 10
 
 # AI agent searches for relevant discussions
 slackbuzz message search "deployment" --json
 
 # AI agent replies to a thread
-slackbuzz thread #engineering 1706000000.000000 "Fix deployed, see PR #42"
+slackbuzz message send '#engineering' "Fix deployed, see PR #42" --thread-ts 1706000000.000000
 
 # AI agent reacts to acknowledge
-slackbuzz react #engineering 1706000000.000000 :white_check_mark:
+slackbuzz react '#engineering' 1706000000.000000 :white_check_mark:
 ```
 
 The `--json` flag on all commands outputs structured data that agents can parse. The activity view includes channel IDs, timestamps, and permalinks that agents can use to take action.

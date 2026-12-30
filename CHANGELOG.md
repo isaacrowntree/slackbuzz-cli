@@ -7,6 +7,19 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **`search.files` is generated** like every other Slack method, from an entry
+  in `cmd/gen-api/patches.go`, replacing the hand-written wrapper. No change to
+  `file search`.
+- **The Slack spec is treated as final**: Slack archived `slack-api-specs`
+  (last updated October 2020), so `make api-spec-refresh` is gone and the docs
+  explain how to add newer methods.
+- **Skill and docs corrected against the CLI**: examples that used commands or
+  flags that don't exist (`thread <channel> <ts> "text"`, `message list
+  --thread-ts`, `thread link` by channel and timestamp), unquoted `#channel`
+  arguments, name matching, token defaults, and what `later` can do.
+
 ## [0.13.0]
 
 ### Added

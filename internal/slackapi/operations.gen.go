@@ -1976,6 +1976,20 @@ func RtmConnect(ctx context.Context, c *Client, params *RtmConnectParams) (*RtmC
 	return &resp, nil
 }
 
+// SearchFiles calls Slack's search.files method.
+//
+// Required scopes (any one combination): search:read
+func SearchFiles(ctx context.Context, c *Client, params *SearchFilesParams) (*SearchFilesResponse, error) {
+	var resp SearchFilesResponse
+	form := params.values()
+	body, err := Do(ctx, c, "search.files", form, &resp)
+	resp.Raw = body
+	if err != nil {
+		return &resp, err
+	}
+	return &resp, nil
+}
+
 // SearchMessages calls Slack's search.messages method.
 //
 // Required scopes (any one combination): search:read

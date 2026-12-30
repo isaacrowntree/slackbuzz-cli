@@ -48,6 +48,10 @@ setup:
 # Single source of truth for Slack methods, parameters, scopes, and types.
 # Mirrors the clickup-cli pattern in spirit: spec lives in `api/specs/`,
 # codegen tools live in `cmd/gen-*`, generated output is committed.
+#
+# Slack archived slack-api-specs (last spec update: October 2020), so the
+# committed spec is final and there is no refresh target. The rule below only
+# records where it came from. Newer methods go in cmd/gen-api/patches.go.
 SLACK_SPEC_URL := https://raw.githubusercontent.com/slackapi/slack-api-specs/master/web-api/slack_web_openapi_v2.json
 
 api/specs/slack_web.json:
@@ -62,11 +66,6 @@ api/specs/slack_web.json:
 
 .PHONY: api-spec
 api-spec: api/specs/slack_web.json
-
-.PHONY: api-spec-refresh
-api-spec-refresh:
-	@rm -f api/specs/slack_web.json
-	@$(MAKE) api/specs/slack_web.json
 
 # Regenerate the canonical app-manifest from the union of scopes for every
 # Slack method actually called by the CLI. Eliminates the manual-drift class
