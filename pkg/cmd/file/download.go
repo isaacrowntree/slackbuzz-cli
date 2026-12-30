@@ -44,7 +44,13 @@ Each argument is one of:
   - a message link (https://<team>.slack.com/archives/C…/p…): every file on that message
 
 Files are saved under --output (default: the current directory) with their
-Slack names. Existing files are left alone unless --force is given.
+Slack names. Existing files are left alone: when the name is taken (pasted
+screenshots are all "image.png"), the file ID is added, as in
+image-F0CL61CBC11.png. --force overwrites instead.
+
+If some files fail, the rest are still saved and the command exits non-zero.
+Files shared from Google Drive, Dropbox etc. aren't stored in Slack, so they
+can't be downloaded; the error gives their link.
 
 Downloads use your user token; --as-bot uses the bot token instead.`,
 		Example: `  # A file by ID, into the current directory
@@ -63,7 +69,7 @@ Downloads use your user token; --as-bot uses the bot token instead.`,
 		},
 	}
 	cmd.Flags().StringVarP(&opts.outDir, "output", "o", ".", "Directory to save files in")
-	cmd.Flags().BoolVar(&opts.force, "force", false, "Overwrite files that already exist")
+	cmd.Flags().BoolVar(&opts.force, "force", false, "Overwrite an existing file instead of adding the file ID to the name")
 	cmd.Flags().BoolVar(&opts.asBot, "as-bot", false, "Download with the bot token instead of the user token")
 	cmdutil.AddJSONFlags(cmd, &opts.json)
 	return cmd
@@ -126,57 +132,93 @@ func runDownload(f *cmdutil.Factory, opts *downloadOptions, args []string) error
 	if err != nil {
 		return err
 	}
-	ctx := context.Background()
-
-	var files []*slackapi.File
+	targets := make([]downloadTarget, 0, len(args))
 	for _, arg := range args {
 		t, err := parseDownloadTarget(arg)
 		if err != nil {
 			return err
 		}
-		if t.fileID != "" {
-			resp, err := slackapi.FilesInfo(ctx, client.API, &slackapi.FilesInfoParams{File: t.fileID})
-			if err != nil {
-				return fmt.Errorf("files.info %s: %s", t.fileID, api.FormatError(err))
-			}
-			if resp.File == nil {
-				return fmt.Errorf("files.info %s: no file in response", t.fileID)
-			}
-			files = append(files, resp.File)
-			continue
-		}
-		msgFiles, err := messageFiles(ctx, client, t)
-		if err != nil {
-			return err
-		}
-		if len(msgFiles) == 0 {
-			return fmt.Errorf("message %s in %s has no files", t.ts, t.channel)
-		}
-		files = append(files, msgFiles...)
+		targets = append(targets, t)
 	}
 
-	if err := os.MkdirAll(opts.outDir, 0o755); err != nil {
-		return err
-	}
-	var results []downloadResult
-	taken := map[string]bool{}
-	for _, file := range files {
-		res, err := saveFile(ctx, client, file, opts, taken)
-		if err != nil {
-			if errors.Is(err, slackapi.ErrDownloadAuth) {
-				return fmt.Errorf("%s: %w\nRun 'slackbuzz auth status' to check the token, or try --as-bot", file.ID, err)
-			}
-			return fmt.Errorf("%s: %w", file.ID, err)
-		}
-		results = append(results, res)
+	results, err := downloadAll(context.Background(), client, targets, opts, func(res downloadResult) {
 		if !opts.json.WantsJSON() {
 			fmt.Fprintf(ios.Out, "%s Saved %s\n", ios.ColorScheme().Green("✓"), res.Path)
 		}
+	})
+	if errors.Is(err, slackapi.ErrDownloadAuth) {
+		err = fmt.Errorf("%w\nRun 'slackbuzz auth status' to check the token, or try the other one (--as-bot switches to the bot's)", err)
 	}
+	// Report what was saved even when something failed.
 	if opts.json.WantsJSON() {
-		return opts.json.OutputJSON(ios.Out, results)
+		err = errors.Join(opts.json.OutputJSON(ios.Out, results), err)
 	}
-	return nil
+	return err
+}
+
+// downloadAll saves every target's files, calling saved after each one. A
+// failure doesn't stop the rest: it returns what was saved along with all the
+// errors, joined. A file named twice (say by ID and by its message) is saved
+// once.
+func downloadAll(ctx context.Context, client *api.Client, targets []downloadTarget, opts *downloadOptions, saved func(downloadResult)) ([]downloadResult, error) {
+	results := []downloadResult{} // not nil: --json prints [] when nothing was saved
+	if err := os.MkdirAll(opts.outDir, 0o755); err != nil {
+		return results, err
+	}
+	var errs []error
+	seen := map[string]bool{}
+	taken := map[string]bool{}
+	for _, t := range targets {
+		files, err := targetFiles(ctx, client, t)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		for _, file := range files {
+			if seen[file.ID] {
+				continue
+			}
+			seen[file.ID] = true
+			res, err := saveFile(ctx, client, file, opts, taken)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", file.ID, err))
+				continue
+			}
+			results = append(results, res)
+			saved(res)
+		}
+	}
+	return results, errors.Join(errs...)
+}
+
+// targetFiles looks up the files a target refers to.
+func targetFiles(ctx context.Context, client *api.Client, t downloadTarget) ([]*slackapi.File, error) {
+	if t.fileID != "" {
+		file, err := fileInfo(ctx, client, t.fileID)
+		if err != nil {
+			return nil, err
+		}
+		return []*slackapi.File{file}, nil
+	}
+	files, err := messageFiles(ctx, client, t)
+	if err != nil {
+		return nil, err
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("message %s in %s has no files", t.ts, t.channel)
+	}
+	return files, nil
+}
+
+func fileInfo(ctx context.Context, client *api.Client, id string) (*slackapi.File, error) {
+	resp, err := slackapi.FilesInfo(ctx, client.API, &slackapi.FilesInfoParams{File: id})
+	if err != nil {
+		return nil, fmt.Errorf("files.info %s: %s", id, api.FormatError(err))
+	}
+	if resp.File == nil {
+		return nil, fmt.Errorf("files.info %s: no file in response", id)
+	}
+	return resp.File, nil
 }
 
 // messageFiles returns the files on the message a permalink points at. A
@@ -202,11 +244,49 @@ func messageFiles(ctx context.Context, client *api.Client, t downloadTarget) ([]
 		msgs = resp.Messages
 	}
 	for _, m := range msgs {
-		if m.TS == t.ts {
-			return m.Files, nil
+		if m.TS != t.ts {
+			continue
 		}
+		for i, file := range m.Files {
+			// Files shared from another workspace can arrive as a bare ID.
+			if file.URLPrivate == "" && file.URLPrivateDownload == "" && !file.IsExternal {
+				full, err := fileInfo(ctx, client, file.ID)
+				if err != nil {
+					return nil, err
+				}
+				m.Files[i] = full
+			}
+		}
+		return m.Files, nil
 	}
 	return nil, fmt.Errorf("message %s not found in %s (a thread reply's link needs its ?thread_ts=)", t.ts, t.channel)
+}
+
+// destination picks where to save a file: its Slack name, or that name with
+// the file ID added when the plain one is taken by an earlier file in this run
+// or (without --force) by a file already on disk.
+func destination(file *slackapi.File, opts *downloadOptions, taken map[string]bool) (string, error) {
+	name := safeName(file.Name, file.ID)
+	ext := filepath.Ext(name)
+	withID := strings.TrimSuffix(name, ext) + "-" + file.ID + ext
+	for _, n := range []string{name, withID} {
+		// Case-folded, since macOS and Windows treat A.png and a.png as one file.
+		key := strings.ToLower(n)
+		if taken[key] {
+			continue
+		}
+		dest := filepath.Join(opts.outDir, n)
+		if !opts.force {
+			if _, err := os.Lstat(dest); err == nil {
+				continue
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return "", err
+			}
+		}
+		taken[key] = true
+		return dest, nil
+	}
+	return "", fmt.Errorf("%s already exists (use --force to overwrite)", filepath.Join(opts.outDir, withID))
 }
 
 // saveFile downloads to a temp file beside the destination and renames it
@@ -217,15 +297,19 @@ func saveFile(ctx context.Context, client *api.Client, file *slackapi.File, opts
 	if src == "" {
 		src = file.URLPrivate
 	}
-	name := safeName(file.Name, file.ID)
-	if taken[name] {
-		ext := filepath.Ext(name)
-		name = strings.TrimSuffix(name, ext) + "-" + file.ID + ext
+	if file.IsExternal {
+		link := file.ExternalURL
+		if link == "" {
+			link = file.URLPrivate
+		}
+		return downloadResult{}, fmt.Errorf("%w; open it at %s", slackapi.ErrNotSlackHosted, link)
 	}
-	taken[name] = true
-	dest := filepath.Join(opts.outDir, name)
-	if _, err := os.Stat(dest); err == nil && !opts.force {
-		return downloadResult{}, fmt.Errorf("%s already exists (use --force to overwrite)", dest)
+	if src == "" {
+		return downloadResult{}, errors.New("slack gave no download link (the file may have been deleted)")
+	}
+	dest, err := destination(file, opts, taken)
+	if err != nil {
+		return downloadResult{}, err
 	}
 
 	tmp, err := os.CreateTemp(opts.outDir, ".slackbuzz-download-*")

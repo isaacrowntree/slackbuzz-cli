@@ -1,8 +1,16 @@
 package file
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/isaacrowntree/slackbuzz-cli/internal/api"
+	"github.com/isaacrowntree/slackbuzz-cli/internal/slackapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -36,4 +44,106 @@ func TestSafeName(t *testing.T) {
 	assert.NotContains(t, safeName("../../etc/passwd", "F1"), "/")
 	assert.Equal(t, "F1", safeName("", "F1"))
 	assert.Equal(t, "F1", safeName("..", "F1"))
+}
+
+type roundTrip func(*http.Request) *http.Response
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r), nil }
+
+// fakeSlack serves files.info, conversations.history (one message carrying
+// msgFiles) and file bodies, which are "body of <ID>".
+func fakeSlack(t *testing.T, files map[string]map[string]any, msgFiles ...map[string]any) *api.Client {
+	t.Helper()
+	rt := roundTrip(func(r *http.Request) *http.Response {
+		rec := httptest.NewRecorder()
+		reply := func(v map[string]any) { _ = json.NewEncoder(rec).Encode(v) }
+		switch {
+		case r.URL.Path == "/api/files.info":
+			_ = r.ParseForm()
+			if f, ok := files[r.Form.Get("file")]; ok {
+				reply(map[string]any{"ok": true, "file": f})
+			} else {
+				reply(map[string]any{"ok": false, "error": "file_not_found"})
+			}
+		case r.URL.Path == "/api/conversations.history":
+			reply(map[string]any{"ok": true, "messages": []any{map[string]any{"ts": "1.000001", "files": msgFiles}}})
+		case r.URL.Host == "files.slack.com":
+			_, _ = rec.WriteString("body of " + filepath.Base(r.URL.Path))
+		default:
+			t.Errorf("unexpected request to %s", r.URL)
+		}
+		resp := rec.Result()
+		resp.Request = r
+		return resp
+	})
+	return &api.Client{API: slackapi.NewWithHTTP("xoxp-test", &http.Client{Transport: rt})}
+}
+
+func hosted(id, name string) map[string]any {
+	return map[string]any{"id": id, "name": name, "url_private_download": "https://files.slack.com/" + id}
+}
+
+func ids(ids ...string) (out []downloadTarget) {
+	for _, id := range ids {
+		out = append(out, downloadTarget{fileID: id})
+	}
+	return out
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return string(b)
+}
+
+func TestDownloadAll_NameTaken(t *testing.T) {
+	client := fakeSlack(t, map[string]map[string]any{"F1": hosted("F1", "image.png"), "F2": hosted("F2", "Image.png")})
+	dir := t.TempDir()
+	mine := filepath.Join(dir, "image.png")
+	require.NoError(t, os.WriteFile(mine, []byte("mine"), 0o600))
+	ctx, noop := context.Background(), func(downloadResult) {}
+
+	res, err := downloadAll(ctx, client, ids("F1"), &downloadOptions{outDir: dir}, noop)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(dir, "image-F1.png"), res[0].Path)
+	assert.Equal(t, "mine", readFile(t, mine))
+
+	// Both names taken: this file was already downloaded.
+	_, err = downloadAll(ctx, client, ids("F1"), &downloadOptions{outDir: dir}, noop)
+	assert.ErrorContains(t, err, "already exists")
+
+	// --force overwrites what was there, but not another file from this run.
+	res, err = downloadAll(ctx, client, ids("F1", "F2"), &downloadOptions{outDir: dir, force: true}, noop)
+	require.NoError(t, err)
+	assert.Equal(t, "body of F1", readFile(t, res[0].Path))
+	assert.Equal(t, "body of F2", readFile(t, res[1].Path))
+	assert.Equal(t, mine, res[0].Path)
+}
+
+func TestDownloadAll_KeepsGoingAfterFailures(t *testing.T) {
+	client := fakeSlack(t, map[string]map[string]any{
+		"F1": hosted("F1", "a.txt"),
+		"F2": {"id": "F2", "name": "Doc", "is_external": true, "url_private": "https://docs.google.com/d/1"},
+		"F3": hosted("F3", "c.txt"),
+	})
+	dir := t.TempDir()
+	res, err := downloadAll(context.Background(), client, ids("F1", "FMISSING", "F2", "F3", "F1"),
+		&downloadOptions{outDir: dir}, func(downloadResult) {})
+	require.Len(t, res, 2, "F1 is saved once")
+	assert.Equal(t, "body of F3", readFile(t, res[1].Path))
+	assert.ErrorIs(t, err, slackapi.ErrNotSlackHosted)
+	assert.ErrorContains(t, err, "https://docs.google.com/d/1")
+	assert.ErrorContains(t, err, "FMISSING")
+
+	entries, _ := os.ReadDir(dir)
+	assert.Len(t, entries, 2, "no temp files left behind")
+}
+
+func TestDownloadAll_MessageWithBareFileID(t *testing.T) {
+	client := fakeSlack(t, map[string]map[string]any{"F1": hosted("F1", "a.txt")}, map[string]any{"id": "F1"})
+	res, err := downloadAll(context.Background(), client, []downloadTarget{{channel: "C1", ts: "1.000001"}},
+		&downloadOptions{outDir: t.TempDir()}, func(downloadResult) {})
+	require.NoError(t, err)
+	assert.Equal(t, "body of F1", readFile(t, res[0].Path))
 }

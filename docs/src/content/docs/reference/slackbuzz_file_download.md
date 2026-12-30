@@ -17,7 +17,13 @@ Each argument is one of:
   - a message link (https://<team>.slack.com/archives/C…/p…): every file on that message
 
 Files are saved under --output (default: the current directory) with their
-Slack names. Existing files are left alone unless --force is given.
+Slack names. Existing files are left alone: when the name is taken (pasted
+screenshots are all "image.png"), the file ID is added, as in
+image-F0CL61CBC11.png. --force overwrites instead.
+
+If some files fail, the rest are still saved and the command exits non-zero.
+Files shared from Google Drive, Dropbox etc. aren't stored in Slack, so they
+can't be downloaded; the error gives their link.
 
 Downloads use your user token; --as-bot uses the bot token instead.
 
@@ -43,7 +49,7 @@ slackbuzz file download <file-id|file-link|message-link>... [flags]
 
 ```
       --as-bot            Download with the bot token instead of the user token
-      --force             Overwrite files that already exist
+      --force             Overwrite an existing file instead of adding the file ID to the name
   -h, --help              help for download
       --jq string         Filter JSON output using a jq expression
       --json              Output JSON
