@@ -156,6 +156,7 @@ func listRun(opts *listOptions) error {
 	}
 
 	teamID, _ := auth.GetTeamInfo()
+	hasFiles := false
 
 	// Print messages in reverse order (oldest first)
 	for i := len(messages) - 1; i >= 0; i-- {
@@ -185,6 +186,11 @@ func listRun(opts *listOptions) error {
 		)
 		fmt.Fprintf(ios.Out, "  %s\n", msgText)
 
+		for _, line := range attachmentLines(msg) {
+			fmt.Fprintf(ios.Out, "  %s\n", cs.Gray(line))
+			hasFiles = true
+		}
+
 		// Show reactions if present
 		if len(msg.Reactions) > 0 {
 			var parts []string
@@ -202,8 +208,37 @@ func listRun(opts *listOptions) error {
 	fmt.Fprintf(ios.Out, "  %s  slackbuzz message send %s \"text\" --thread-ts <ts>\n", cs.Gray("Reply:"), opts.channel)
 	fmt.Fprintf(ios.Out, "  %s  slackbuzz react %s <ts> :emoji:\n", cs.Gray("React:"), opts.channel)
 	fmt.Fprintf(ios.Out, "  %s  slackbuzz message edit %s <ts> \"new text\"\n", cs.Gray("Edit:"), opts.channel)
+	if hasFiles {
+		fmt.Fprintf(ios.Out, "  %s  slackbuzz file download <file-id> -o <dir>\n", cs.Gray("Files:"))
+	}
 
 	return nil
+}
+
+// attachmentLines describes a message's files, one line each, with the ID
+// `file download` takes. Without them the plain output gives no hint that a
+// message carries screenshots or documents at all.
+func attachmentLines(msg *slackapi.Message) []string {
+	var lines []string
+	for _, f := range msg.Files {
+		name := f.Name
+		if name == "" {
+			name = f.Title
+		}
+		lines = append(lines, fmt.Sprintf("📎 %s (%s, %s)  %s", name, f.Mimetype, humanSize(f.Size), f.ID))
+	}
+	return lines
+}
+
+func humanSize(n int) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%d KB", n/(1<<10))
+	default:
+		return fmt.Sprintf("%d B", n)
+	}
 }
 
 func parseSlackTimestamp(ts string) time.Time {

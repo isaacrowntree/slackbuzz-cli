@@ -7,6 +7,22 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`file download <F…|file link|message link>...`** — save files shared in
+  Slack to disk (`-o dir`, default the current directory). A message link
+  fetches every file on that message (thread replies need the link's
+  `?thread_ts=`). Uses the user token (`--as-bot` for the bot's). Won't
+  overwrite without `--force`: a taken name gets the file ID added
+  (`image-F….png`). Names are kept inside the output directory. One failure
+  doesn't stop the rest. The token is only sent to Slack over HTTPS, so
+  externally hosted files (Google Drive etc.) are refused with their link.
+  `--json` gives `id`, `name`, `path`, `size`. A download Slack refuses is
+  reported as an auth error and nothing is written.
+- **`message list` shows attachments**: each file on a message is listed
+  under its text as `📎 name (type, size)  F…`, with a `file download` hint in
+  the footer. Previously only `--json` revealed that a message had files.
+
 ### Changed
 
 - **`search.files` is generated** like every other Slack method, from an entry

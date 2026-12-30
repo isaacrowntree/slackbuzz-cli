@@ -17,12 +17,16 @@ package slackapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // UploadFileSpec is one file in an UploadFiles call.
@@ -141,4 +145,93 @@ func putFileToPresignedURL(ctx context.Context, c *Client, uploadURL, filePath, 
 		return fmt.Errorf("upload to presigned URL: HTTP %d (%s)", resp.StatusCode, truncate(string(respBody), 200))
 	}
 	return nil
+}
+
+// ErrDownloadAuth means Slack refused a file download: the token is missing,
+// wrong, or can't see the file.
+var ErrDownloadAuth = errors.New("slack refused the download (token invalid or lacks access to this file)")
+
+// ErrNotSlackHosted means a file's URL isn't on Slack, so the token must not
+// be sent there. Files shared from Google Drive, Dropbox etc. are like this:
+// Slack only stores a link to them.
+var ErrNotSlackHosted = errors.New("file is not hosted by Slack")
+
+// isSlackURL reports whether u is safe to send a Slack token to.
+func isSlackURL(u *url.URL) bool {
+	host := strings.ToLower(u.Hostname())
+	return u.Scheme == "https" && (host == "slack.com" || strings.HasSuffix(host, ".slack.com"))
+}
+
+// DownloadFile streams a private Slack file (its url_private_download) into
+// dst, authenticating with the client's bearer token. It returns the number of
+// bytes written.
+//
+// The token only ever goes to Slack over HTTPS: any other URL is
+// ErrNotSlackHosted, and a redirect elsewhere is followed without it.
+//
+// Slack refuses a download in several ways, all reported as ErrDownloadAuth
+// with nothing written: a 401/403; a redirect marked acl_fail that ends in a
+// 404; or its HTML sign-in page with a 200. A shared HTML file is told apart
+// from that page by Content-Disposition: attachment, which Slack sets on every
+// url_private_download response.
+//
+// Like uploads, the request is bounded by ctx rather than c.HTTP's per-request
+// timeout, which a large file on a slow link outlasts.
+func DownloadFile(ctx context.Context, c *Client, fileURL string, dst io.Writer) (int64, error) {
+	if fileURL == "" {
+		return 0, fmt.Errorf("DownloadFile: empty URL")
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", fileURL, nil)
+	if err != nil {
+		return 0, err
+	}
+	if !isSlackURL(req.URL) {
+		return 0, fmt.Errorf("%w (%s)", ErrNotSlackHosted, req.URL.Host)
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+
+	refused := false
+	httpClient := &http.Client{
+		Transport: c.HTTP.Transport,
+		CheckRedirect: func(next *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
+			if strings.Contains(next.Response.Header.Get("X-Slack-Meta"), "acl_fail") {
+				refused = true
+			}
+			// Go drops the header between sibling hosts (files.slack.com to
+			// files-origin.slack.com) and keeps it on an https-to-http
+			// downgrade, so decide for ourselves on every hop.
+			if isSlackURL(next.URL) {
+				next.Header.Set("Authorization", "Bearer "+c.Token)
+			} else {
+				next.Header.Del("Authorization")
+			}
+			return nil
+		},
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("download: %w", err)
+	}
+	defer resp.Body.Close()
+
+	switch {
+	case refused || resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return 0, fmt.Errorf("download: HTTP %d: %w", resp.StatusCode, ErrDownloadAuth)
+	case resp.StatusCode/100 != 2:
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return 0, fmt.Errorf("download: HTTP %d (%s)", resp.StatusCode, truncate(string(body), 200))
+	}
+	contentType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	disposition, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Disposition"))
+	if contentType == "text/html" && disposition != "attachment" {
+		return 0, fmt.Errorf("download: %w", ErrDownloadAuth)
+	}
+	n, err := io.Copy(dst, resp.Body)
+	if err != nil {
+		return n, fmt.Errorf("download: %w", err)
+	}
+	return n, nil
 }

@@ -21,6 +21,7 @@ The CLI automatically picks the correct token (bot or user) for each command. Yo
 | `activity`, `threads` | **User** | Search API (user-only) |
 | `dm list` | **User** | Search API (user-only) |
 | `message search`, `file search` | **User** | Search API (user-only) |
+| `file download` | **User** | Files the user can see (`--as-bot` for the bot's) |
 | `later list`, `add`, `remove` | **User** | Stars API (user-only) |
 | `status`, `status set`, `clear` | **User** | Profile API (user-only) |
 

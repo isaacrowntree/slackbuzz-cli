@@ -57,7 +57,7 @@ TIPS
 * [slackbuzz completion](/slackbuzz-cli/reference/slackbuzz_completion/)	 - Generate shell completion scripts
 * [slackbuzz dm](/slackbuzz-cli/reference/slackbuzz_dm/)	 - Direct message management
 * [slackbuzz doctor](/slackbuzz-cli/reference/slackbuzz_doctor/)	 - Check token health and required scopes
-* [slackbuzz file](/slackbuzz-cli/reference/slackbuzz_file/)	 - Search, upload, and manage files
+* [slackbuzz file](/slackbuzz-cli/reference/slackbuzz_file/)	 - Search, download, upload, and manage files
 * [slackbuzz later](/slackbuzz-cli/reference/slackbuzz_later/)	 - Saved/bookmarked items
 * [slackbuzz message](/slackbuzz-cli/reference/slackbuzz_message/)	 - Send and read Slack messages
 * [slackbuzz notify](/slackbuzz-cli/reference/slackbuzz_notify/)	 - Send formatted notifications

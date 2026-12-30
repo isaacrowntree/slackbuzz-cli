@@ -58,5 +58,5 @@ slackbuzz file upload <file-path>... <channel|user> [flags]
 
 ### SEE ALSO
 
-* [slackbuzz file](/slackbuzz-cli/reference/slackbuzz_file/)	 - Search, upload, and manage files
+* [slackbuzz file](/slackbuzz-cli/reference/slackbuzz_file/)	 - Search, download, upload, and manage files
 

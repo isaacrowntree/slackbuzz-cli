@@ -125,6 +125,35 @@ slackbuzz file delete F0CK25W3ABH F0CKKDV2K8R --confirm
 
 Screenshots for a channel read best at phone width (about 390px wide).
 
+### Downloading files someone shared
+
+Use `file download`, not curl: the tokens live in the keyring, it only sends
+them to Slack, and it reports a refused download as an auth error instead of
+saving Slack's error page.
+
+`message list` shows each attachment under its message as
+`📎 name (type, size)  F…`. Screenshots are often the actual bug report: read
+them before answering.
+
+```bash
+# The 📎 lines give the IDs; save one and read it
+slackbuzz message list @michelle
+slackbuzz file download F0CL61CBC11 -o ~/Downloads
+
+# Every file on a message, from its link
+slackbuzz file download https://team.slack.com/archives/D01MB5GCKDW/p1795473494076229
+
+# File links work too; --json gives {id, name, path, size}
+slackbuzz file download https://team.slack.com/files/U018Y0Y9HSN/F0CL61CBC11/report.pdf --json
+```
+
+Existing files aren't overwritten without `--force`: if the name is taken, the
+file ID is added (`image-F0CL61CBC11.png`), so read the path it prints. If some
+files fail, the rest are still saved (and listed by `--json`) and the exit code
+is non-zero. Google Drive, Dropbox and other external files can't be
+downloaded; the error gives their link. Thread replies' message links need
+their `?thread_ts=` part.
+
 ### Search
 
 ```bash
@@ -254,10 +283,11 @@ The CLI automatically selects the correct token for each command. You do not nee
 | `activity`, `threads` | **User** | Slack search API (user-only) |
 | `dm list` | **User** | Slack search API (user-only) |
 | `message search`, `file search` | **User** | Slack search API (user-only) |
+| `file download` | **User** | Files the user can see (`--as-bot` for the bot's) |
 | `later list`, `add`, `remove` | **User** | Stars API (user-only) |
 | `status`, `status set`, `clear` | **User** | Profile API (user-only) |
 
-**Override:** Pass `--as-bot` on `message send`, `edit`, `delete` or `file delete` to act as the bot app instead of the user. Only do this when explicitly requested.
+**Override:** Pass `--as-bot` on `message send`, `edit`, `delete`, `file delete` or `file download` to act as the bot app instead of the user. Only do this when explicitly requested.
 
 **Missing permissions:** If a command fails due to a missing token or scope, the error message will indicate what's needed. Run `slackbuzz auth status` to check available capabilities.
 
@@ -268,7 +298,7 @@ The CLI automatically selects the correct token for each command. You do not nee
 | `--json` | Output as JSON |
 | `--jq <expr>` | Filter JSON with jq expression |
 | `--template <tmpl>` | Format with Go template |
-| `--as-bot` | Act as the bot app instead of the user (message send/edit/delete, file delete) |
+| `--as-bot` | Act as the bot app instead of the user (message send/edit/delete, file delete/download) |
 | `--since <when>` | `activity`, `threads`, `dm list`: 2h, 1d, 7d, 2w or YYYY-MM-DD, applied as a whole date (`2h` is not hour-precise). `message list`, `message search`: YYYY-MM-DD only |
 | `--limit <n>` | Max results |
 
@@ -411,7 +441,7 @@ Most surface area is generated; the hand-written pieces are:
 
 - `internal/slackapi/client.go` — transport (`Do`, error envelope, sentinel errors)
 - `internal/slackapi/blocks.go` — Block Kit composition helpers
-- `internal/slackapi/files.go` — the external upload flow (`UploadFiles`: every file uploaded, then shared in one `files.completeUploadExternal`, so they post as one message)
+- `internal/slackapi/files.go` — the external upload flow (`UploadFiles`: every file uploaded, then shared in one `files.completeUploadExternal`, so they post as one message) and `DownloadFile` (bearer-auth GET of `url_private_download`, only ever to Slack hosts; refusals → `ErrDownloadAuth`)
 - `cmd/gen-api/patches.go` — methods the spec lacks (external uploads, `search.files`) and narrow spec-quirk fixups (inline-vs-ref drift, nullable tuples)
 
 See [Architecture](https://isaacrowntree.com/slackbuzz-cli/architecture/) for the complete design.
