@@ -216,6 +216,7 @@ var baselineBotScopes = []string{
 	"reactions:write",
 	"files:read",
 	"files:write",
+	"im:write", // --as-bot and agent-mode DMs open the conversation as the bot
 }
 var baselineUserScopes = []string{
 	"users:read",

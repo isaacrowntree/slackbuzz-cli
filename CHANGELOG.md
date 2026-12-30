@@ -44,6 +44,12 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   --thread-ts`, `thread link` by channel and timestamp), unquoted `#channel`
   arguments, name matching, token defaults, and what `later` can do.
 
+### Fixed
+
+- **Bot DMs keep working after `app update`**: the app manifest left out the
+  bot's `im:write`, so `message send @user --as-bot` (and agent mode) would
+  lose the permission to open a DM.
+
 ## [0.13.0]
 
 ### Added

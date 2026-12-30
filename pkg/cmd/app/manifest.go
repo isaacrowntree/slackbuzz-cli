@@ -27,6 +27,7 @@ var botScopes = []string{
 	"groups:read",
 	"im:history",
 	"im:read",
+	"im:write",
 	"mpim:history",
 	"mpim:read",
 	"reactions:read",
