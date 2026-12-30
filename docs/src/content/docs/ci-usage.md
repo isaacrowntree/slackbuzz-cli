@@ -22,7 +22,7 @@ All list and view commands support `--json` for machine-readable output:
 ```sh
 slackbuzz activity --json
 slackbuzz channel list --json
-slackbuzz message list #general --json
+slackbuzz message list '#general' --json
 ```
 
 ### Filtering with `--jq`
@@ -37,7 +37,7 @@ slackbuzz channel list --json --jq '.[].name'
 slackbuzz activity --json --jq '.[0].text'
 
 # Filter messages
-slackbuzz message list #general --json --jq '[.[] | select(.user == "alice")]'
+slackbuzz message list '#general' --json --jq '[.[] | select(.user == "alice")]'
 ```
 
 ## GitHub Actions examples
@@ -94,7 +94,7 @@ jobs:
 
 ```yaml
 - name: Notify with formatting
-  run: slackbuzz notify "#alerts" "Build *passed* for \`${{ github.ref_name }}\` :white_check_mark:"
+  run: slackbuzz notify "#alerts" --message "Build *passed* for \`${{ github.ref_name }}\` :white_check_mark:"
 ```
 
 ## Exit codes

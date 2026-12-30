@@ -94,19 +94,16 @@ func apiNameToGoName(apiName string) string {
 // findCalledMethods walks the Go source tree under cmdRoot and returns the
 // set of Slack API method names called via `slackapi.<GoName>(...)`.
 //
-// It also recognises the hand-augmented operations (SearchFiles → search.files,
-// UploadFiles → files.getUploadURLExternal + files.completeUploadExternal) so
+// It also recognises the hand-written UploadFiles helper (→ files.getUploadURLExternal + files.completeUploadExternal) so
 // the manifest stays correct even when the generated operation set isn't the
 // only source of truth. UploadFiles maps to TWO methods because Slack's modern
 // upload flow is a 3-step external dance.
 func findCalledMethods(cmdRoot string, goToAPI map[string]string) (map[string]bool, error) {
 	called := map[string]bool{}
 
-	// Hand-augmented mappings — keep in sync with internal/slackapi/operations.go
-	// and internal/slackapi/files.go. A single Go function can map to multiple
+	// Hand-augmented mappings — keep in sync with internal/slackapi/files.go. A single Go function can map to multiple
 	// underlying API methods (e.g. UploadFiles uses two endpoints).
 	handAugmented := map[string][]string{
-		"SearchFiles": {"search.files"},
 		"UploadFiles": {"files.getUploadURLExternal", "files.completeUploadExternal"},
 	}
 

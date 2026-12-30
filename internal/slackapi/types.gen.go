@@ -5474,6 +5474,54 @@ type RtmConnectResponse struct {
 
 func (r *RtmConnectResponse) envelope() *BaseResponse { return &r.BaseResponse }
 
+// SearchFilesParams holds the parameters for the search.files method.
+type SearchFilesParams struct {
+	Count     int    `url:"count,omitempty"`     // Number of results to return per page.
+	Highlight bool   `url:"highlight,omitempty"` // Pass a value of true to enable query highlight markers.
+	Page      int    `url:"page,omitempty"`
+	Query     string `url:"query"`              // Search query.
+	Sort      string `url:"sort,omitempty"`     // Return matches sorted by either score or timestamp.
+	SortDir   string `url:"sort_dir,omitempty"` // Change sort direction to ascending (asc) or descending (desc).
+}
+
+// values renders the params as form-encoded url.Values, suitable for POST
+// to https://slack.com/api/search.files.
+func (p *SearchFilesParams) values() url.Values {
+	v := url.Values{}
+	if p == nil {
+		return v
+	}
+	if p.Count != 0 {
+		v.Set("count", strconv.Itoa(p.Count))
+	}
+	if p.Highlight {
+		v.Set("highlight", strconv.FormatBool(p.Highlight))
+	}
+	if p.Page != 0 {
+		v.Set("page", strconv.Itoa(p.Page))
+	}
+	v.Set("query", p.Query)
+	if p.Sort != "" {
+		v.Set("sort", p.Sort)
+	}
+	if p.SortDir != "" {
+		v.Set("sort_dir", p.SortDir)
+	}
+	return v
+}
+
+// SearchFilesResponse is the typed response envelope for search.files.
+//
+// Top-level fields are walked from the spec's response.200 schema. The
+// embedded BaseResponse carries ok/error; Raw retains the full body for
+// callers needing fields the spec doesn't model.
+type SearchFilesResponse struct {
+	BaseResponse
+	Raw json.RawMessage `json:"-"` // full response body, populated by the operation wrapper
+}
+
+func (r *SearchFilesResponse) envelope() *BaseResponse { return &r.BaseResponse }
+
 // SearchMessagesParams holds the parameters for the search.messages method.
 type SearchMessagesParams struct {
 	Count     int    `url:"count,omitempty"`     // Pass the number of results you want per "page". Maximum of `100`.

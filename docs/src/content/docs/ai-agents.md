@@ -16,24 +16,24 @@ AI agents work best when they have full context. Instead of asking a developer t
 slackbuzz activity --json
 
 # 2. Agent reads messages in a specific channel
-slackbuzz message list #engineering --json --limit 10
+slackbuzz message list '#engineering' --json --limit 10
 
 # 3. Agent searches for relevant discussions
 slackbuzz message search "deployment" --json
 
 # 4. Agent reads a specific thread for context
-slackbuzz message list #engineering --thread-ts 1706000000.000000 --json
+slackbuzz message list '#engineering' --thread 1706000000.000000 --json
 
 # 5. Agent implements the fix...
 
 # 6. Agent replies to the thread
-slackbuzz thread #engineering 1706000000.000000 "Fix deployed, see PR #42"
+slackbuzz message send '#engineering' "Fix deployed, see PR #42" --thread-ts 1706000000.000000
 
 # 7. Agent reacts to acknowledge
-slackbuzz react #engineering 1706000000.000000 :white_check_mark:
+slackbuzz react '#engineering' 1706000000.000000 :white_check_mark:
 
 # 8. Agent edits a message if needed
-slackbuzz message edit #engineering 1706000000.000000 "Updated: fix deployed in PR #43"
+slackbuzz message edit '#engineering' 1706000000.000000 "Updated: fix deployed in PR #43"
 
 # 9. Agent searches for relevant files
 slackbuzz file search "API spec" --type pdf --json
@@ -89,7 +89,7 @@ Agents can save important messages for later follow-up:
 
 ```sh
 # Save a message for later
-slackbuzz later add #engineering 1706000000.000000
+slackbuzz later add '#engineering' 1706000000.000000
 
 # Check saved items
 slackbuzz later list --json
@@ -103,10 +103,10 @@ When using Claude Code, the agent can be instructed to use the CLI as part of it
 Task: Respond to the Slack thread about the API bug
 
 1. Run `slackbuzz activity --json` to find the thread
-2. Run `slackbuzz message list #backend --thread-ts <ts> --json` to read the discussion
+2. Run `slackbuzz message list '#backend' --thread <ts> --json` to read the discussion
 3. Investigate and fix the bug
-4. Run `slackbuzz thread #backend <ts> "Fixed in PR #42, the issue was..."`
-5. Run `slackbuzz react #backend <ts> :white_check_mark:`
+4. Run `slackbuzz message send '#backend' "Fixed in PR #42, the issue was..." --thread-ts <ts>`
+5. Run `slackbuzz react '#backend' <ts> :white_check_mark:`
 ```
 
 The CLI handles authentication via the system keyring, so no tokens need to be passed in prompts.
@@ -164,7 +164,7 @@ Once installed, Claude Code will automatically use `slackbuzz` commands when you
 slackbuzz message send '#engineering' '@alice @bob please review PR #42'
 
 # Also works in notify
-slackbuzz notify #releases --message '@team v2.0 is live'
+slackbuzz notify '#releases' --message '@team v2.0 is live'
 ```
 
 Unrecognized names pass through as-is. Use `slackbuzz user list --json` to discover available usernames.

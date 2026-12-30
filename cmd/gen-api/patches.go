@@ -1,6 +1,10 @@
 // Spec-quirk patches applied at load time.
 //
-// Slack's published OpenAPI 2.0 spec has a handful of consistent issues
+// Slack archived slack-api-specs; the spec's last update was October 2020 and
+// no corrected or newer one is coming. These patches are therefore permanent,
+// and this file is where methods Slack has added or replaced since go.
+//
+// The spec also has a handful of consistent issues
 // that hurt generated-code quality. Rather than work around them at
 // every callsite, we patch the spec data once after parsing and before
 // extraction. New patches go here, narrow and documented.
@@ -8,8 +12,8 @@
 // Patch principles:
 //
 //   - Conservative: only fix things we've actively hit. Don't speculate.
-//   - Reversible: a comment on each patch explaining what changed and why,
-//     so future maintainers can re-evaluate when Slack ships a corrected spec.
+//   - Explained: a comment on each patch saying what changed and why. For
+//     methods, Slack's reference page is the source, not the spec.
 //   - Single source: don't fix the same quirk both here and in
 //     `goTypeForSchema` — keep the generator code generic.
 package main
@@ -21,7 +25,7 @@ import (
 
 // applyPatches rewrites known spec quirks in-place.
 func applyPatches(s *spec) {
-	injectExternalUploadMethods(s)
+	injectMissingMethods(s)
 	injectSyntheticDefinitions(s)
 	patchInlineMessageArrays(s)
 	patchKnownInlineRefs(s)
@@ -252,12 +256,37 @@ func skipWhitespace(b []byte) []byte {
 	return b
 }
 
-// externalUploadMethods are the two methods that replaced files.upload
-// (deprecated 2025, now method_deprecated). Slack's published spec predates
-// them, so they're added here from https://api.slack.com/methods/
-// files.getUploadURLExternal and files.completeUploadExternal. Remove once
-// the spec ships them.
-const externalUploadMethods = `{
+// missingMethods are methods the CLI calls that the spec doesn't have,
+// written from their pages under https://docs.slack.dev/reference/methods/:
+//
+//   - files.getUploadURLExternal and files.completeUploadExternal replaced
+//     files.upload (deprecated 2025, now method_deprecated).
+//   - search.files was never in the spec. Its response is left unmodelled,
+//     like search.messages in the spec; callers decode Raw.
+//
+// Slack calls search.files and search.messages legacy and recommends
+// assistant.search.context. We stay on them deliberately: as of December 2026
+// the replacement returns at most 20 results a page with no totals, allows
+// each user about 10 requests a minute, leaves non-text files (images, slides)
+// out of keyword results, and needs new search:read.* scopes, so every user
+// would have to reinstall. Slack has given no removal date for the old ones.
+const missingMethods = `{
+  "/search.files": {"get": {
+    "operationId": "search_files",
+    "description": "Searches for files matching a query.",
+    "parameters": [
+      {"name": "count", "in": "query", "type": "integer", "description": "Number of results to return per page."},
+      {"name": "highlight", "in": "query", "type": "boolean", "description": "Pass a value of true to enable query highlight markers."},
+      {"name": "page", "in": "query", "type": "integer"},
+      {"name": "query", "in": "query", "required": true, "type": "string", "description": "Search query."},
+      {"name": "sort", "in": "query", "type": "string", "description": "Return matches sorted by either score or timestamp."},
+      {"name": "sort_dir", "in": "query", "type": "string", "description": "Change sort direction to ascending (asc) or descending (desc)."}
+    ],
+    "responses": {"200": {"description": "Typical success response", "schema": {"type": "object", "required": ["ok"], "properties": {
+      "ok": {"$ref": "#/definitions/defs_ok_true"}
+    }}}},
+    "security": [{"slackAuth": ["search:read"]}]
+  }},
   "/files.getUploadURLExternal": {"post": {
     "operationId": "files_getUploadURLExternal",
     "description": "Gets a URL for an edge external file upload.",
@@ -291,14 +320,14 @@ const externalUploadMethods = `{
   }}
 }`
 
-// injectExternalUploadMethods adds the external upload methods to the spec,
-// and drops files.upload, which they replaced: Slack answers it with
-// method_deprecated, so no wrapper should exist to call.
-func injectExternalUploadMethods(s *spec) {
+// injectMissingMethods adds missingMethods to the spec, and drops
+// files.upload: Slack answers it with method_deprecated, so no wrapper should
+// exist to call.
+func injectMissingMethods(s *spec) {
 	delete(s.Paths, "/files.upload")
 	var paths map[string]map[string]operation
-	if err := json.Unmarshal([]byte(externalUploadMethods), &paths); err != nil {
-		panic("externalUploadMethods: " + err.Error())
+	if err := json.Unmarshal([]byte(missingMethods), &paths); err != nil {
+		panic("missingMethods: " + err.Error())
 	}
 	for path, op := range paths {
 		if _, ok := s.Paths[path]; !ok {
