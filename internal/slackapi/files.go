@@ -200,7 +200,12 @@ func DownloadFile(ctx context.Context, c *Client, fileURL string, dst io.Writer)
 			if strings.Contains(next.Response.Header.Get("X-Slack-Meta"), "acl_fail") {
 				refused = true
 			}
-			if !isSlackURL(next.URL) {
+			// Go drops the header between sibling hosts (files.slack.com to
+			// files-origin.slack.com) and keeps it on an https-to-http
+			// downgrade, so decide for ourselves on every hop.
+			if isSlackURL(next.URL) {
+				next.Header.Set("Authorization", "Bearer "+c.Token)
+			} else {
 				next.Header.Del("Authorization")
 			}
 			return nil

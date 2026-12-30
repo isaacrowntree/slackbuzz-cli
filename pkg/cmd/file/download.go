@@ -244,20 +244,9 @@ func messageFiles(ctx context.Context, client *api.Client, t downloadTarget) ([]
 		msgs = resp.Messages
 	}
 	for _, m := range msgs {
-		if m.TS != t.ts {
-			continue
+		if m.TS == t.ts {
+			return m.Files, nil
 		}
-		for i, file := range m.Files {
-			// Files shared from another workspace can arrive as a bare ID.
-			if file.URLPrivate == "" && file.URLPrivateDownload == "" && !file.IsExternal {
-				full, err := fileInfo(ctx, client, file.ID)
-				if err != nil {
-					return nil, err
-				}
-				m.Files[i] = full
-			}
-		}
-		return m.Files, nil
 	}
 	return nil, fmt.Errorf("message %s not found in %s (a thread reply's link needs its ?thread_ts=)", t.ts, t.channel)
 }
@@ -293,6 +282,14 @@ func destination(file *slackapi.File, opts *downloadOptions, taken map[string]bo
 // into place only once the whole body arrived, so a failed or rejected
 // download never leaves a partial file or Slack's sign-in page on disk.
 func saveFile(ctx context.Context, client *api.Client, file *slackapi.File, opts *downloadOptions, taken map[string]bool) (downloadResult, error) {
+	// On a message, files shared from another workspace can arrive as a bare ID.
+	if file.URLPrivate == "" && file.URLPrivateDownload == "" && !file.IsExternal {
+		full, err := fileInfo(ctx, client, file.ID)
+		if err != nil {
+			return downloadResult{}, err
+		}
+		file = full
+	}
 	src := file.URLPrivateDownload
 	if src == "" {
 		src = file.URLPrivate

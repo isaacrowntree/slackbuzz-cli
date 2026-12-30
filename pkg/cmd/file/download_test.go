@@ -141,9 +141,10 @@ func TestDownloadAll_KeepsGoingAfterFailures(t *testing.T) {
 }
 
 func TestDownloadAll_MessageWithBareFileID(t *testing.T) {
-	client := fakeSlack(t, map[string]map[string]any{"F1": hosted("F1", "a.txt")}, map[string]any{"id": "F1"})
+	client := fakeSlack(t, map[string]map[string]any{"F1": hosted("F1", "a.txt")}, map[string]any{"id": "FGONE"}, map[string]any{"id": "F1"})
 	res, err := downloadAll(context.Background(), client, []downloadTarget{{channel: "C1", ts: "1.000001"}},
 		&downloadOptions{outDir: t.TempDir()}, func(downloadResult) {})
-	require.NoError(t, err)
+	assert.ErrorContains(t, err, "FGONE")
+	require.Len(t, res, 1, "one failed lookup doesn't stop the message's other files")
 	assert.Equal(t, "body of F1", readFile(t, res[0].Path))
 }

@@ -65,6 +65,22 @@ func TestDownloadFile_RedirectOffSlackDropsToken(t *testing.T) {
 	}
 }
 
+func TestDownloadFile_RedirectWithinSlackKeepsToken(t *testing.T) {
+	c, u := downloadServer(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "Bearer xoxp-test", r.Header.Get("Authorization"), "to %s", r.URL)
+		if r.URL.Host == "files.slack.com" {
+			http.Redirect(w, r, "https://files-origin.slack.com/f", http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/pdf")
+		_, _ = w.Write([]byte("ok"))
+	})
+	var buf bytes.Buffer
+	_, err := DownloadFile(context.Background(), c, u, &buf)
+	require.NoError(t, err)
+	assert.Equal(t, "ok", buf.String())
+}
+
 // What files.slack.com does with a bad token as of December 2026.
 func TestDownloadFile_ACLFailRedirectIsAuthError(t *testing.T) {
 	c, u := downloadServer(t, func(w http.ResponseWriter, r *http.Request) {
