@@ -44,22 +44,22 @@ A typical morning workflow combining all three tools:
 slackbuzz activity
 
 # 2. Read the thread that mentions a ClickUp task
-slackbuzz message list #backend --thread-ts 1706000000.000000
+slackbuzz message list '#backend' --thread 1706000000.000000
 
 # 3. Check the ClickUp task
 clickup task view CU-abc123
 
 # 4. Reply in Slack
-slackbuzz message send #backend "On it, updating the API now" --thread-ts 1706000000.000000
+slackbuzz message send '#backend' "On it, updating the API now" --thread-ts 1706000000.000000
 
 # 5. Update the ClickUp task status
 clickup status set "in progress"
 
 # 6. React to acknowledge
-slackbuzz react #backend 1706000000.000000 :eyes:
+slackbuzz react '#backend' 1706000000.000000 :eyes:
 
 # 7. Save a message for later follow-up
-slackbuzz later add #backend 1706000000.000000
+slackbuzz later add '#backend' 1706000000.000000
 ```
 
 ## Related CLIs

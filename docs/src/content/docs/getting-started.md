@@ -108,20 +108,20 @@ slackbuzz send '#general' "Hello from the terminal!"
 Reply to a thread:
 
 ```sh
-slackbuzz thread #general 1706000000.000000 "Looks good, merging now"
+slackbuzz message send '#general' "Looks good, merging now" --thread-ts 1706000000.000000
 ```
 
 React to a message:
 
 ```sh
-slackbuzz react #general 1706000000.000000 :white_check_mark:
+slackbuzz react '#general' 1706000000.000000 :white_check_mark:
 ```
 
 Edit or delete a message:
 
 ```sh
-slackbuzz message edit #general 1706000000.000000 "corrected text"
-slackbuzz message delete #general 1706000000.000000 --confirm
+slackbuzz message edit '#general' 1706000000.000000 "corrected text"
+slackbuzz message delete '#general' 1706000000.000000 --confirm
 ```
 
 ## Step 5: Set your status

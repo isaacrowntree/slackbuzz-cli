@@ -8,11 +8,11 @@ This page is for contributors. Users don't need to read it.
 ## Layout
 
 ```
-api/specs/slack_web.json     # Slack's published OpenAPI 2.0 spec (committed)
+api/specs/slack_web.json     # Slack's OpenAPI 2.0 spec (committed; archived by Slack)
 cmd/
   gen-api/                   # spec → typed Slack client
     main.go                    # type + operation + scope generators
-    patches.go                 # spec-quirk fixups
+    patches.go                 # missing methods + spec-quirk fixups
   gen-manifest/              # source → app manifest
     main.go                    # AST-walks pkg/cmd for slackapi.* calls
   gen-docs/                  # cobra command tree → markdown reference pages
@@ -21,9 +21,8 @@ internal/
     client.go                  # hand-written transport (Do, BaseResponse, APIError)
     blocks.go                  # block-kit composition helpers
     files.go                   # UploadFiles: generated upload calls + the presigned byte upload
-    operations.go              # hand-augmented ops not in spec (search.files)
-    types.go                   # hand-augmented types
-    types.gen.go               # generated: 19 shared structs + 175 method param/response types
+    types.go                   # hand-written helper types
+    types.gen.go               # generated: 21 shared structs + 176 method param/response types
     operations.gen.go          # generated: one wrapper per Slack method
     scopes.gen.go              # generated: method → required scopes map
   api/                       # transport-level concerns wrapping slackapi
@@ -55,9 +54,9 @@ api/specs/slack_web.json│    cmd/gen-api              │
                                                          ▼
                         ┌─────────────────────────────────────────────────┐
                         │ internal/slackapi/                              │
-                        │   types.gen.go      (175 method param/response  │
-                        │                       structs + 19 shared types)│
-                        │   operations.gen.go (175 wrapper functions)     │
+                        │   types.gen.go      (176 method param/response  │
+                        │                       structs + 21 shared types)│
+                        │   operations.gen.go (176 wrapper functions)     │
                         │   scopes.gen.go     (method → []scope map)      │
                         └────────────────────────┬────────────────────────┘
                                                  │
@@ -79,6 +78,8 @@ Adding a `slackapi.SomeNewMethod(...)` call somewhere in `pkg/cmd/` triggers a m
 
 ## The spec patches
 
+Slack archived [`slack-api-specs`](https://github.com/slackapi/slack-api-specs), and the spec's last update was October 2020. The committed copy is final: it won't gain new methods or show changes to existing ones, so check Slack's [method reference](https://docs.slack.dev/reference/methods/) and [changelog](https://docs.slack.dev/changelog) for those.
+
 Slack's OpenAPI spec has a handful of consistent quirks that hurt generated-code quality:
 
 - **Inline-vs-ref drift** — `conversations.history` uses `$ref: objs_message`, but `conversations.replies` inlines the same shape. Patches restore the missing `$ref`.
@@ -86,18 +87,22 @@ Slack's OpenAPI spec has a handful of consistent quirks that hurt generated-code
 - **Empty `objs_user`** — same problem, no fields in the spec. Patches inject a synthetic `objs_user` with the fields commands actually consume (id, name, deleted, profile ref).
 - **Inline topic/purpose objects** — `objs_channel.topic` and `.purpose` are `{value, creator, last_set}` inline. Patches synthesise `objs_topic_purpose` and rewrite the refs so callers get `*TopicPurpose` instead of `map[string]any`.
 - **Nullable scalars as tuple-items** — `{"items":[{$ref}, {type:"null"}]}` instead of OpenAPI 3's `nullable: true`. The generator's `goTypeForSchema` peels these back to the underlying primitive.
-- **Missing methods** — the spec predates `files.getUploadURLExternal` and `files.completeUploadExternal`, which replaced the now-deprecated `files.upload`. Patches add the two and drop `files.upload`, so uploads use generated wrappers like every other method.
+- **Missing methods** — the spec predates `files.getUploadURLExternal` and `files.completeUploadExternal`, which replaced the now-deprecated `files.upload`, and never listed `search.files`. Patches add all three and drop `files.upload`, so they get generated wrappers like every other method.
 - **Timestamp number-vs-string** — `ts`, `latest`, `oldest`, `thread_ts` are typed as `number` but sub-second precision matters; treated as `string` everywhere.
 
 Each patch lives in `cmd/gen-api/patches.go` with a comment explaining what it changes and why. Patches are organised into:
 
-- **`injectExternalUploadMethods`** — adds the external upload methods (and drops `files.upload`).
+- **`injectMissingMethods`** — adds the methods in `missingMethods` (and drops `files.upload`).
 - **`injectSyntheticDefinitions`** — adds new `objs_*` entries to the spec for shapes Slack uses but doesn't name.
 - **`patchInlineMessageArrays`** — generic detection of inline message-shaped arrays.
 - **`patchKnownInlineRefs`** — surgical path-keyed rewrites (e.g. `conversations.replies → messages → objs_message`).
 - **`patchDefinitionFieldRefs`** — rewrites a property inside a definition to ref a sibling definition.
 
 Add new entries when you find another quirk.
+
+### Why search still uses the legacy methods
+
+Slack marks `search.messages` and `search.files` as legacy and recommends `assistant.search.context`, but has given no removal date. As of December 2026 the replacement is a poor fit for this CLI: at most 20 results a page with no totals, about 10 requests a minute per user, no images or other non-text files in keyword results, and new `search:read.*` scopes that would make every user reinstall. Revisit if Slack announces a removal date.
 
 ## The transport layer
 
@@ -139,7 +144,6 @@ The full sentinel list lives in `internal/slackapi/client.go` — `ErrMissingSco
 ## Make targets
 
 ```sh
-make api-spec       # download Slack's OpenAPI spec
 make api-gen        # regenerate internal/slackapi/*.gen.go from the spec
 make manifest-gen   # regenerate pkg/cmd/app/manifest.go from method usage
 make verify-gen     # CI gate — fail if generated artifacts have drifted
@@ -176,9 +180,8 @@ If the method is in Slack's spec (look in `api/specs/slack_web.json`):
 3. `make manifest-gen` — auto-adds required scopes to the manifest.
 4. `make verify-gen` — confirms there's no drift.
 
-If the method is NOT in Slack's spec (rare — search.files is the current example):
+If the method is NOT in Slack's spec (anything added since October 2020):
 
-1. Add a `Params` and `Response` type to `internal/slackapi/types.go`.
-2. Add a wrapper function to `internal/slackapi/operations.go`.
-3. Update `cmd/gen-manifest/main.go`'s `handAugmented` map so the manifest knows the API name.
-4. Use it the same way as generated methods.
+1. Add it to `missingMethods` in `cmd/gen-api/patches.go`, with its parameters, response fields and scopes from Slack's [method reference](https://docs.slack.dev/reference/methods/).
+2. `make api-gen` — generates its types, wrapper and scopes.
+3. Continue from step 2 above.

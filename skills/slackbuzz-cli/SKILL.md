@@ -47,6 +47,9 @@ Messages always post as the authenticated user by default. Only use `--as-bot` i
 
 ## Messaging
 
+**Always quote `#channel`** (`'#general'`). Unquoted, the shell treats it as a
+comment and drops it along with the rest of the line.
+
 ### Send Messages
 
 ```bash
@@ -64,17 +67,17 @@ slackbuzz send U02P3QC5H24 "Direct message by user ID"
 slackbuzz send '#general' "Bot message" --as-bot
 ```
 
-DM auto-detection: If the target looks like a user (`@name`, `U...` ID, or bare name), the CLI automatically opens a DM conversation via `conversations.open`.
+DM auto-detection: `@name` and `U...` IDs open a DM via `conversations.open`. A bare name (`alice`) is tried as a user first, then as a channel, so prefix it with `@` or `#` to be sure.
 
 ### Read Messages
 
 ```bash
 # Channel history
-slackbuzz message list #general
-slackbuzz message list #general --limit 50
+slackbuzz message list '#general'
+slackbuzz message list '#general' --limit 50
 
 # Thread replies
-slackbuzz message list #general --thread 1706000000.000000
+slackbuzz message list '#general' --thread 1706000000.000000
 
 # DM history
 slackbuzz message list @alice
@@ -83,8 +86,8 @@ slackbuzz message list @alice
 ### Edit & Delete
 
 ```bash
-slackbuzz message edit #general 1706000000.000000 "Updated text"
-slackbuzz message delete #general 1706000000.000000 --confirm   # --confirm is required when not interactive
+slackbuzz message edit '#general' 1706000000.000000 "Updated text"
+slackbuzz message delete '#general' 1706000000.000000 --confirm   # --confirm is required when not interactive
 ```
 
 A message the bot posted (e.g. a self-DM, which goes through the bot) is
@@ -124,9 +127,9 @@ Screenshots for a channel read best at phone width (about 390px wide).
 
 ### Downloading files someone shared
 
-Use `file download`, not curl: the tokens live in the keyring, and
-files.slack.com answers a bad token with an HTML sign-in page and a 200,
-which this reports as an auth error instead of saving it.
+Use `file download`, not curl: the tokens live in the keyring, it only sends
+them to Slack, and it reports a refused download as an auth error instead of
+saving Slack's error page.
 
 `message list` shows each attachment under its message as
 `📎 name (type, size)  F…`. Screenshots are often the actual bug report: read
@@ -144,8 +147,12 @@ slackbuzz file download https://team.slack.com/archives/D01MB5GCKDW/p17954734940
 slackbuzz file download https://team.slack.com/files/U018Y0Y9HSN/F0CL61CBC11/report.pdf --json
 ```
 
-Existing files aren't overwritten without `--force`. Thread replies' message
-links need their `?thread_ts=` part.
+Existing files aren't overwritten without `--force`: if the name is taken, the
+file ID is added (`image-F0CL61CBC11.png`), so read the path it prints. If some
+files fail, the rest are still saved (and listed by `--json`) and the exit code
+is non-zero. Google Drive, Dropbox and other external files can't be
+downloaded; the error gives their link. Thread replies' message links need
+their `?thread_ts=` part.
 
 ### Search
 
@@ -174,7 +181,7 @@ slackbuzz threads    # Shortcut
 slackbuzz activity --all --since 1d
 
 # Filter by channel or sender
-slackbuzz activity --channel #engineering --from @alice
+slackbuzz activity --channel '#engineering' --from @alice
 
 # DM conversations list
 slackbuzz dm list
@@ -186,11 +193,11 @@ Activity detects ClickUp task IDs and GitHub PR/issue URLs in messages and shows
 
 ```bash
 # Add reaction
-slackbuzz react #general 1706000000.000000 :eyes:
-slackbuzz react #general 1706000000.000000 thumbsup
+slackbuzz react '#general' 1706000000.000000 :eyes:
+slackbuzz react '#general' 1706000000.000000 thumbsup
 
 # Remove reaction
-slackbuzz react remove #general 1706000000.000000 :eyes:
+slackbuzz react remove '#general' 1706000000.000000 :eyes:
 ```
 
 ## Status
@@ -209,33 +216,37 @@ slackbuzz status clear
 
 ## Saved Items
 
+These use Slack's old stars, **not** Slack's "Later" view. Slack deprecated
+stars in 2023: the CLI can still add and list them, but the user can't see them
+in Slack. Don't use `later add` for a reminder the user expects to find there.
+
 ```bash
 # List saved messages
 slackbuzz later list
 
 # Save/unsave a message
-slackbuzz later add #general 1706000000.000000
-slackbuzz later remove #general 1706000000.000000
+slackbuzz later add '#general' 1706000000.000000
+slackbuzz later remove '#general' 1706000000.000000
 ```
 
 ## Notifications
 
 ```bash
 # Release announcement
-slackbuzz notify #releases --release v1.0.0
+slackbuzz notify '#releases' --release v1.0.0
 
 # Task status update
-slackbuzz notify #updates --task CU-abc123 --status "deployed"
+slackbuzz notify '#updates' --task CU-abc123 --status "deployed"
 
 # Custom message
-slackbuzz notify #general --message "Maintenance window starting"
+slackbuzz notify '#general' --message "Maintenance window starting"
 ```
 
 ## Thread Linking
 
 ```bash
-# Link a Slack thread to a ClickUp task
-slackbuzz thread link #general 1706000000.000000 --task CU-abc123
+# Post a ClickUp task link as a reply in a Slack thread (takes the message link)
+slackbuzz thread link https://team.slack.com/archives/C012345/p1706000000000000 CU-abc123
 ```
 
 ## Channels & Users
@@ -245,7 +256,7 @@ slackbuzz thread link #general 1706000000.000000 --task CU-abc123
 slackbuzz channel list
 
 # Channel info
-slackbuzz channel info #general
+slackbuzz channel info '#general'
 
 # List users
 slackbuzz user list
@@ -261,12 +272,14 @@ The CLI automatically selects the correct token for each command. You do not nee
 | Command | Token | Rationale |
 |---------|-------|-----------|
 | `message send`, `edit`, `delete` | **User** | Posts as the authenticated user |
-| `message list` | **Bot** | Reads channel history |
+| `message list` (channels) | **Bot** | Reads channel history |
+| `message list` (DMs) | **User** | The bot can't see the user's DMs |
+| `file upload`, `file delete` | **User** | Posts as the authenticated user |
 | `channel list`, `channel info` | **Bot** | Reads channel metadata |
 | `user list`, `user info` | **Bot** | Reads user profiles |
 | `react`, `react remove` | **Bot** | Reactions via bot |
 | `notify` | **Bot** | System/automated notifications |
-| `thread link` | **Bot** | Generates permalinks |
+| `thread link` | **Bot** | Posts the task link as a thread reply |
 | `activity`, `threads` | **User** | Slack search API (user-only) |
 | `dm list` | **User** | Slack search API (user-only) |
 | `message search`, `file search` | **User** | Slack search API (user-only) |
@@ -274,7 +287,7 @@ The CLI automatically selects the correct token for each command. You do not nee
 | `later list`, `add`, `remove` | **User** | Stars API (user-only) |
 | `status`, `status set`, `clear` | **User** | Profile API (user-only) |
 
-**Override:** Pass `--as-bot` on `message send`, `edit`, or `delete` to post as the bot app instead of the user. Only do this when explicitly requested.
+**Override:** Pass `--as-bot` on `message send`, `edit`, `delete`, `file delete` or `file download` to act as the bot app instead of the user. Only do this when explicitly requested.
 
 **Missing permissions:** If a command fails due to a missing token or scope, the error message will indicate what's needed. Run `slackbuzz auth status` to check available capabilities.
 
@@ -285,8 +298,8 @@ The CLI automatically selects the correct token for each command. You do not nee
 | `--json` | Output as JSON |
 | `--jq <expr>` | Filter JSON with jq expression |
 | `--template <tmpl>` | Format with Go template |
-| `--as-bot` | Post as the bot app instead of the user (send/edit/delete only) |
-| `--since <duration>` | Time filter (2h, 1d, 7d, 2w, or YYYY-MM-DD) |
+| `--as-bot` | Act as the bot app instead of the user (message send/edit/delete, file delete/download) |
+| `--since <when>` | `activity`, `threads`, `dm list`: 2h, 1d, 7d, 2w or YYYY-MM-DD, applied as a whole date (`2h` is not hour-precise). `message list`, `message search`: YYYY-MM-DD only |
 | `--limit <n>` | Max results |
 
 ## @Mentioning Users in Messages
@@ -300,7 +313,7 @@ slackbuzz message send '#channel' '@michelle @herman please review this'
 # → stderr: Mentioning @herman
 
 # Also works in notify --message
-slackbuzz notify #general --message '@alice maintenance window starting'
+slackbuzz notify '#general' --message '@alice maintenance window starting'
 ```
 
 ### First-name resolution
@@ -318,32 +331,32 @@ Unrecognized names are left as-is (no error). Use `slackbuzz user list` to disco
 
 ## Shell Escaping
 
-The CLI automatically strips common shell escape artifacts from message text before sending. For example, zsh history expansion can turn exclamation marks into backslash-escaped versions when passed through double-quoted strings. The CLI detects and cleans these so the message arrives correctly in Slack.
+The CLI automatically strips common shell escape artifacts from message text before sending. For example, zsh history expansion can turn exclamation marks into backslash-escaped versions when passed through double-quoted strings. The CLI detects and cleans these so the message arrives correctly in Slack. A literal `\n` or `\t` becomes a newline or tab; write `\\n` to keep it.
 
 ## Fuzzy resolution
 
-Channel and user names match in three tiers:
+Channel and user names match in this order:
 
 1. **Exact** (case-insensitive). `@michelle` → @michelle.
-2. **Substring**. `@mich` → @michelle, `#stand` → #stand-up. Multiple
-   matches resolve to the shortest (most-specific).
-3. **Fuzzy** (edit distance, channel-only — never used for users to
-   avoid mis-DMing the wrong person). `#stnd-p` → #stand-up.
+2. **Substring**. `@mich` → @michelle, `#stand` → #stand-up. If several
+   channels match, the shortest name wins, so give the full name before
+   posting. If several users match, it's an error listing them.
 
-Failing exact match shows "Did you mean: …?" suggestions in the error.
+Anything looser (`#stnd-p`) is never guessed: the command fails, with
+"Did you mean: …?" suggestions when there are close names.
 
 ## Recent context
 
-`slackbuzz dm` with no subcommand shows the most recently active DM
-targets (newest first) and the commands to read/send them. Each
-`message list`, `message send`, `notify` invocation records its target
-into `~/.config/slack/recent.json` so future no-arg defaults flow.
+`slackbuzz dm` with no subcommand shows the DM targets last used from this
+CLI (newest first) and the commands to read/send them. `message list` and
+`message send` record their target in `~/.config/slack/recent.json`. For the
+user's real DM activity in Slack, use `slackbuzz dm list`.
 
 ## Key Behaviors
 
 - **Automatic token selection**: The CLI picks the right token (bot or user) for each command. No need to specify — just run the command. Use `--as-bot` only when explicitly asked to post as the bot.
 - **Self-DM via bot**: When sending a DM to yourself, the CLI automatically switches to the bot token so you receive a notification. The bot opens its own DM channel with you.
-- **DM auto-detection**: `@user`, `U...` IDs, and bare names auto-resolve to DM channels (for the channel/target argument)
+- **DM auto-detection**: `@user` and `U...` IDs resolve to DM channels; bare names try users first, then channels (for the channel/target argument)
 - **@mentions in message body**: Auto-resolved from `@name` to Slack's `<@USERID>` format before posting
 - **First-name shorthand**: `@herman` resolves to `herman.gorbatovskii` or `Herman Gorbatovskii` when unambiguous
 - **Shell unescape**: Common shell artifacts (backslash-escaped punctuation) are cleaned before sending
@@ -374,7 +387,7 @@ Formatting hints are shown on stderr when Markdown syntax is detected and conver
 
 ## Agent Mode
 
-When calling slackbuzz from an AI agent or automation, set `SLACKBUZZ_AGENT=1` to enable agent-friendly defaults:
+`SLACKBUZZ_AGENT=1` is for unattended automation that should post as the bot. **Don't set it when sending on the user's behalf**: `send` would post from the bot app instead of from them.
 
 ```bash
 SLACKBUZZ_AGENT=1 slackbuzz send '#stand-up' "Daily update from CI"
@@ -414,9 +427,10 @@ canonical fix for any `missing_scope` error.
 ## Internal architecture (for context)
 
 The CLI is generated from Slack's published OpenAPI 2.0 spec (committed to
-`api/specs/slack_web.json`):
+`api/specs/slack_web.json`). Slack archived that spec in its October 2020 state,
+so newer methods are added in `cmd/gen-api/patches.go`:
 
-- **`make api-gen`** regenerates the typed Slack client (174 methods).
+- **`make api-gen`** regenerates the typed Slack client (176 methods).
 - **`make manifest-gen`** AST-walks `pkg/cmd/` for `slackapi.<Method>(...)`
   calls and writes the corresponding scope union to `pkg/cmd/app/manifest.go`.
 - **`make verify-gen`** runs both and fails CI if generated artifacts have
@@ -427,7 +441,7 @@ Most surface area is generated; the hand-written pieces are:
 
 - `internal/slackapi/client.go` — transport (`Do`, error envelope, sentinel errors)
 - `internal/slackapi/blocks.go` — Block Kit composition helpers
-- `internal/slackapi/files.go` — the external upload flow (`UploadFiles`: every file uploaded, then shared in one `files.completeUploadExternal`, so they post as one message) and `DownloadFile` (bearer-auth GET of `url_private_download`, HTML sign-in page → `ErrDownloadAuth`)
-- `cmd/gen-api/patches.go` — narrow spec-quirk fixups (inline-vs-ref drift, nullable tuples)
+- `internal/slackapi/files.go` — the external upload flow (`UploadFiles`: every file uploaded, then shared in one `files.completeUploadExternal`, so they post as one message) and `DownloadFile` (bearer-auth GET of `url_private_download`, only ever to Slack hosts; refusals → `ErrDownloadAuth`)
+- `cmd/gen-api/patches.go` — methods the spec lacks (external uploads, `search.files`) and narrow spec-quirk fixups (inline-vs-ref drift, nullable tuples)
 
 See [Architecture](https://isaacrowntree.com/slackbuzz-cli/architecture/) for the complete design.

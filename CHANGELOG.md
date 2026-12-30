@@ -13,13 +13,28 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Slack to disk (`-o dir`, default the current directory). A message link
   fetches every file on that message (thread replies need the link's
   `?thread_ts=`). Uses the user token (`--as-bot` for the bot's). Won't
-  overwrite without `--force`; names are kept inside the output directory.
+  overwrite without `--force`: a taken name gets the file ID added
+  (`image-F….png`). Names are kept inside the output directory. One failure
+  doesn't stop the rest. The token is only sent to Slack over HTTPS, so
+  externally hosted files (Google Drive etc.) are refused with their link.
+  `--json` gives `id`, `name`, `path`, `size`. A download Slack refuses is
+  reported as an auth error and nothing is written.
 - **`message list` shows attachments**: each file on a message is listed
   under its text as `📎 name (type, size)  F…`, with a `file download` hint in
   the footer. Previously only `--json` revealed that a message had files.
-  `--json` gives `id`, `name`, `path`, `size`. files.slack.com answers a bad
-  token with its HTML sign-in page and a 200, so an HTML response is
-  reported as an auth error and nothing is written.
+
+### Changed
+
+- **`search.files` is generated** like every other Slack method, from an entry
+  in `cmd/gen-api/patches.go`, replacing the hand-written wrapper. No change to
+  `file search`.
+- **The Slack spec is treated as final**: Slack archived `slack-api-specs`
+  (last updated October 2020), so `make api-spec-refresh` is gone and the docs
+  explain how to add newer methods.
+- **Skill and docs corrected against the CLI**: examples that used commands or
+  flags that don't exist (`thread <channel> <ts> "text"`, `message list
+  --thread-ts`, `thread link` by channel and timestamp), unquoted `#channel`
+  arguments, name matching, token defaults, and what `later` can do.
 
 ## [0.13.0]
 

@@ -149,6 +149,7 @@ var MethodScopes = map[string][]string{
 	"reminders.info":                                           {"reminders:read"},
 	"reminders.list":                                           {"reminders:read"},
 	"rtm.connect":                                              {"rtm:stream"},
+	"search.files":                                             {"search:read"},
 	"search.messages":                                          {"search:read"},
 	"stars.add":                                                {"stars:write"},
 	"stars.list":                                               {"stars:read"},

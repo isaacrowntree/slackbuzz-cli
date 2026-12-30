@@ -12,15 +12,16 @@ The CLI automatically picks the correct token (bot or user) for each command. Yo
 | Command | Token | Why |
 |---------|-------|-----|
 | `message send`, `edit`, `delete` | **User** | Posts as the authenticated user |
-| `message list` | **Bot** | Reads channel history |
+| `message list` | **Bot** | Reads channel history (DMs use the **User** token) |
 | `channel list`, `channel info` | **Bot** | Reads channel metadata |
 | `user list`, `user info` | **Bot** | Reads user profiles |
 | `react`, `react remove` | **Bot** | Reactions |
 | `notify` | **Bot** | System/automated notifications |
-| `thread link` | **Bot** | Generates permalinks |
+| `thread link` | **Bot** | Posts the task link as a thread reply |
 | `activity`, `threads` | **User** | Search API (user-only) |
 | `dm list` | **User** | Search API (user-only) |
 | `message search`, `file search` | **User** | Search API (user-only) |
+| `file download` | **User** | Files the user can see (`--as-bot` for the bot's) |
 | `later list`, `add`, `remove` | **User** | Stars API (user-only) |
 | `status`, `status set`, `clear` | **User** | Profile API (user-only) |
 
@@ -28,22 +29,21 @@ The CLI automatically picks the correct token (bot or user) for each command. Yo
 
 ## Fuzzy resolution
 
-Channel and user names match in three tiers, in order:
+Channel and user names match in this order:
 
 1. **Exact** (case-insensitive). `@michelle` → @michelle.
-2. **Substring** (case-insensitive). `@mich` → @michelle, `#stand` → #stand-up. Multiple matches resolve to the shortest (most-specific) candidate.
-3. **Fuzzy** (edit-distance ranked). `#stnd-up` → #stand-up. Used for channels only; *never* for users — typing the wrong handle and DM-ing the wrong person is worse than rejecting the input.
+2. **Substring** (case-insensitive). `@mich` → @michelle, `#stand` → #stand-up. If several channels match, the shortest (most-specific) wins. If several users match, it's an error listing them: DM-ing the wrong person is worse than asking.
 
-When no match is found, the error includes the closest candidates:
+Anything looser is never guessed. The error includes the closest candidates:
 
 ```
-$ slackbuzz message list #engineerin
+$ slackbuzz message list '#engineerin'
 Error: channel "engineerin" not found. Did you mean: engineering, engagement-engineering, ai-engineering?
 ```
 
 ## Recent context
 
-slackbuzz tracks recently-used targets per command type in `~/.config/slack/recent.json`. Each `message list`, `message send`, and `notify` invocation appends its target to a per-slot list (`dm`, `channel`, `send`). Bounded to 16 entries per slot, deduplicated, newest-first.
+slackbuzz tracks recently-used targets per command type in `~/.config/slack/recent.json`. Each `message list` and `message send` invocation appends its target to a per-slot list (`dm`, `channel`, `send`). Bounded to 16 entries per slot, deduplicated, newest-first.
 
 Running `slackbuzz dm` with no subcommand prints the recent DM list and the commands to read/send the most recent thread:
 
@@ -60,11 +60,11 @@ Send: slackbuzz message send @michelle "text"
 
 ## Bulk argument helpers
 
-Commands that take repeated positional arguments (e.g. multiple message timestamps) handle the common shell-splitting issues automatically. Both forms work:
+Commands that take repeated positional arguments (e.g. `file delete`) handle the common shell-splitting issues automatically. Both forms work:
 
 ```sh
-slackbuzz react remove '#general' 1706000000.000001 1706000000.000002
-slackbuzz react remove '#general' "$TS_LIST"   # word-split inside one arg also works
+slackbuzz file delete F0CK25W3ABH F0CKKDV2K8R
+slackbuzz file delete "$FILE_IDS"   # word-split inside one arg also works
 ```
 
 ---
@@ -91,7 +91,7 @@ slackbuzz activity --threads
 slackbuzz activity --all --since 1d
 
 # Filter by channel or sender
-slackbuzz activity --channel #engineering --from @alice
+slackbuzz activity --channel '#engineering' --from @alice
 
 # JSON output
 slackbuzz activity --json
@@ -196,7 +196,7 @@ slackbuzz later list --json
 Save a message for later.
 
 ```sh
-slackbuzz later add #general 1706000000.000000
+slackbuzz later add '#general' 1706000000.000000
 ```
 
 ### `later remove <channel> <timestamp>`
@@ -204,7 +204,7 @@ slackbuzz later add #general 1706000000.000000
 Remove a saved message.
 
 ```sh
-slackbuzz later remove #general 1706000000.000000
+slackbuzz later remove '#general' 1706000000.000000
 ```
 
 ---
@@ -253,16 +253,16 @@ Read message history from a channel, DM, or thread.
 
 ```sh
 # Read channel history
-slackbuzz message list #general
+slackbuzz message list '#general'
 
 # Read a DM conversation
 slackbuzz message list @sarah
 
 # Read a thread
-slackbuzz message list #general --thread-ts 1706000000.000000
+slackbuzz message list '#general' --thread 1706000000.000000
 
 # Limit results
-slackbuzz message list #general --limit 10
+slackbuzz message list '#general' --limit 10
 ```
 
 | Flag | Description |
@@ -277,9 +277,9 @@ Output includes a quick-actions footer with contextual commands:
 ```
 ---
 Quick actions:
-  Reply:  slackbuzz message send #general "text" --thread-ts <ts>
-  React:  slackbuzz react #general <ts> :emoji:
-  Edit:   slackbuzz message edit #general <ts> "new text"
+  Reply:  slackbuzz message send '#general' "text" --thread-ts <ts>
+  React:  slackbuzz react '#general' <ts> :emoji:
+  Edit:   slackbuzz message edit '#general' <ts> "new text"
 ```
 
 ### `message send <channel|user> <text>`
@@ -294,10 +294,10 @@ Send a message to a channel or DM. The first argument accepts a `#channel-name`,
 
 ```sh
 # Send to a channel
-slackbuzz message send #general "Hello from the terminal!"
+slackbuzz message send '#general' "Hello from the terminal!"
 
 # Send with @mentions (auto-resolved to <@USERID>)
-slackbuzz message send #general "@alice @bob please review this PR"
+slackbuzz message send '#general' "@alice @bob please review this PR"
 
 # Send a DM by @username
 slackbuzz message send @sarah "Quick question about the API"
@@ -309,7 +309,7 @@ slackbuzz message send herman "Hey, got a minute?"
 slackbuzz message send U02P3QC5H24 "Direct message by ID"
 
 # Reply in a thread
-slackbuzz message send #general "Fixed!" --thread-ts 1706000000.000000
+slackbuzz message send '#general' "Fixed!" --thread-ts 1706000000.000000
 ```
 
 | Flag | Description |
@@ -324,8 +324,8 @@ slackbuzz message send #general "Fixed!" --thread-ts 1706000000.000000
 Edit an existing message. If new-text is omitted, reads from stdin.
 
 ```sh
-slackbuzz message edit #general 1706000000.000000 "updated text"
-echo "corrected text" | slackbuzz message edit #general 1706000000.000000
+slackbuzz message edit '#general' 1706000000.000000 "updated text"
+echo "corrected text" | slackbuzz message edit '#general' 1706000000.000000
 ```
 
 ### `message delete <channel> <timestamp>`
@@ -333,8 +333,8 @@ echo "corrected text" | slackbuzz message edit #general 1706000000.000000
 Delete a message. Prompts for confirmation in interactive mode.
 
 ```sh
-slackbuzz message delete #general 1706000000.000000
-slackbuzz message delete #general 1706000000.000000 --confirm
+slackbuzz message delete '#general' 1706000000.000000
+slackbuzz message delete '#general' 1706000000.000000 --confirm
 ```
 
 | Flag | Description |
@@ -347,7 +347,7 @@ Search messages across your workspace (user token required).
 
 ```sh
 slackbuzz message search "deployment"
-slackbuzz message search "error" --channel #general
+slackbuzz message search "error" --channel '#general'
 slackbuzz message search "fix" --from @alice --since 2026-01-01
 slackbuzz message search "deploy" --has :rocket:
 slackbuzz message search "bug" --is thread --during week
@@ -391,19 +391,19 @@ Upload one or more files to a channel or DM. All the files arrive as one message
 
 ```sh
 # Upload a single file
-slackbuzz file upload report.pdf #general
+slackbuzz file upload report.pdf '#general'
 
 # Upload multiple files
-slackbuzz file upload chart1.png chart2.png #analytics
+slackbuzz file upload chart1.png chart2.png '#analytics'
 
 # Upload with title and comment
-slackbuzz file upload data.csv #sales --title "Q4 Revenue" --comment "Updated data"
+slackbuzz file upload data.csv '#sales' --title "Q4 Revenue" --comment "Updated data"
 
 # Upload to a DM
 slackbuzz file upload notes.txt @alice
 
 # Upload to a thread
-slackbuzz file upload results.png #dev --thread-ts 1706000000.000000
+slackbuzz file upload results.png '#dev' --thread-ts 1706000000.000000
 ```
 
 | Flag | Description |
@@ -430,7 +430,7 @@ Search files across your workspace (user token required).
 ```sh
 slackbuzz file search "design spec"
 slackbuzz file search "report" --type pdf
-slackbuzz file search "report" --channel #engineering
+slackbuzz file search "report" --channel '#engineering'
 slackbuzz file search "diagram" --from @alice
 slackbuzz file search "report" --page 2
 ```
@@ -454,9 +454,9 @@ slackbuzz file search "report" --page 2
 React to a message with an emoji.
 
 ```sh
-slackbuzz react #general 1706000000.000000 :eyes:
-slackbuzz react #general 1706000000.000000 :white_check_mark:
-slackbuzz react #engineering 1706000000.000000 :thumbsup:
+slackbuzz react '#general' 1706000000.000000 :eyes:
+slackbuzz react '#general' 1706000000.000000 :white_check_mark:
+slackbuzz react '#engineering' 1706000000.000000 :thumbsup:
 ```
 
 ### `react remove <channel> <timestamp> <emoji>`
@@ -464,28 +464,22 @@ slackbuzz react #engineering 1706000000.000000 :thumbsup:
 Remove a reaction from a message.
 
 ```sh
-slackbuzz react remove #general 1706000000.000000 :eyes:
-slackbuzz react remove #general 1706000000.000000 thumbsup
+slackbuzz react remove '#general' 1706000000.000000 :eyes:
+slackbuzz react remove '#general' 1706000000.000000 thumbsup
 ```
 
 ---
 
 ## thread
 
-### `thread <channel> <timestamp> <text>`
+To reply to a thread, use `message send --thread-ts`.
 
-Reply to a thread. Shorthand for `message send --thread-ts`.
+### `thread link <slack-thread-url> <task-id>`
 
-```sh
-slackbuzz thread #general 1706000000.000000 "Looks good, merging now"
-```
-
-### `thread link <channel> <timestamp>`
-
-Generate a permalink for a thread.
+Post a ClickUp task link as a reply in a thread.
 
 ```sh
-slackbuzz thread link #general 1706000000.000000
+slackbuzz thread link https://myteam.slack.com/archives/C012345/p1706000000000000 CU-abc123
 ```
 
 ---
@@ -497,7 +491,7 @@ slackbuzz thread link #general 1706000000.000000
 Send a formatted Block Kit notification to a channel.
 
 ```sh
-slackbuzz notify #alerts "Deployment complete: v1.2.3 is live"
+slackbuzz notify '#alerts' --message "Deployment complete: v1.2.3 is live"
 ```
 
 ---
@@ -533,7 +527,7 @@ Quick actions:
 Show details about a channel.
 
 ```sh
-slackbuzz channel info #general
+slackbuzz channel info '#general'
 ```
 
 | Flag | Description |
