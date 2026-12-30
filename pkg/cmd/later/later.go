@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -227,10 +228,14 @@ func changeRun(f *cmdutil.Factory, target, ts string, change func(context.Contex
 	return nil
 }
 
-// resolveMessageChannel finds the conversation a message is in. Only @user
-// means a DM: a bare name is a channel, never a person who happens to match.
+// userIDPattern can't match a channel name: those are always lowercase.
+var userIDPattern = regexp.MustCompile(`^[UW][A-Z0-9]{7,}$`)
+
+// resolveMessageChannel finds the conversation a message is in. Only @user or
+// a user ID means a DM: a bare name is a channel, never a person who happens
+// to match.
 func resolveMessageChannel(r *api.Resolver, target string) (string, error) {
-	if strings.HasPrefix(target, "@") {
+	if strings.HasPrefix(target, "@") || userIDPattern.MatchString(target) {
 		return r.ResolveDM(target)
 	}
 	return r.ResolveChannel(target)

@@ -154,7 +154,7 @@ func TestResolveMessageChannel(t *testing.T) {
 	defer srv.Close()
 	c := slackapi.NewWithHTTP("xoxp-test", srv.Client())
 	c.BaseURL = srv.URL
-	for target, want := range map[string]string{"general": "C1", "#general": "C1", "@general": "D1", "D9": "D9"} {
+	for target, want := range map[string]string{"general": "C1", "#general": "C1", "@general": "D1", "U018Y0Y9HSN": "D1", "D9": "D9"} {
 		got, err := resolveMessageChannel(api.NewResolver(c), target)
 		require.NoError(t, err, target)
 		assert.Equal(t, want, got, target)
