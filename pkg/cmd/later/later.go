@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/isaacrowntree/slackbuzz-cli/internal/api"
@@ -131,7 +132,7 @@ func listRun(opts *listOptions) error {
 
 func newCmdAdd(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
-		Use:   "add <channel|user> <timestamp>",
+		Use:   "add <channel|@user> <timestamp>",
 		Short: "Save a message for later",
 		Long: `Save a message to your to-dos in Slack. A message you'd already marked as done
 is reopened.`,
@@ -173,7 +174,7 @@ func addTodo(ctx context.Context, c *slackapi.Client, channelID, ts string) (str
 
 func newCmdRemove(f *cmdutil.Factory) *cobra.Command {
 	return &cobra.Command{
-		Use:   "remove <channel|user> <timestamp>",
+		Use:   "remove <channel|@user> <timestamp>",
 		Short: "Mark a saved message as done",
 		Long: `Mark a saved message as done, which takes it off your list. Slack has no way
 for apps to delete a to-do, so it stays under your completed ones.`,
@@ -214,7 +215,7 @@ func changeRun(f *cmdutil.Factory, target, ts string, change func(context.Contex
 	if err != nil {
 		return err
 	}
-	channelID, _, err := api.NewResolver(client.API).ResolveTarget(target)
+	channelID, err := resolveMessageChannel(api.NewResolver(client.API), target)
 	if err != nil {
 		return fmt.Errorf("%s", api.FormatResolveError(err, target))
 	}
@@ -224,6 +225,15 @@ func changeRun(f *cmdutil.Factory, target, ts string, change func(context.Contex
 	}
 	fmt.Fprintf(ios.Out, "%s %s message %s in %s\n", ios.ColorScheme().Green("✓"), done, ts, target)
 	return nil
+}
+
+// resolveMessageChannel finds the conversation a message is in. Only @user
+// means a DM: a bare name is a channel, never a person who happens to match.
+func resolveMessageChannel(r *api.Resolver, target string) (string, error) {
+	if strings.HasPrefix(target, "@") {
+		return r.ResolveDM(target)
+	}
+	return r.ResolveChannel(target)
 }
 
 // maxTodoPage is Slack's limit on todos.list's page size.

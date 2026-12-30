@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/isaacrowntree/slackbuzz-cli/internal/api"
 	"github.com/isaacrowntree/slackbuzz-cli/internal/slackapi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -140,6 +141,24 @@ func TestListTodos_PagesUpToLimit(t *testing.T) {
 	}
 	_, err := listTodos(context.Background(), c, "pending", 0)
 	assert.Error(t, err)
+}
+
+func TestResolveMessageChannel(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, map[string]string{
+			"/conversations.list": `{"ok":true,"channels":[{"id":"C1","name":"general"}]}`,
+			"/users.list":         `{"ok":true,"members":[{"id":"U1","name":"general"}]}`,
+			"/conversations.open": `{"ok":true,"channel":{"id":"D1"}}`,
+		}[r.URL.Path])
+	}))
+	defer srv.Close()
+	c := slackapi.NewWithHTTP("xoxp-test", srv.Client())
+	c.BaseURL = srv.URL
+	for target, want := range map[string]string{"general": "C1", "#general": "C1", "@general": "D1", "D9": "D9"} {
+		got, err := resolveMessageChannel(api.NewResolver(c), target)
+		require.NoError(t, err, target)
+		assert.Equal(t, want, got, target)
+	}
 }
 
 func TestTodoError(t *testing.T) {

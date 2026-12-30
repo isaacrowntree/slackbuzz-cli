@@ -13,7 +13,7 @@ Mark a saved message as done, which takes it off your list. Slack has no way
 for apps to delete a to-do, so it stays under your completed ones.
 
 ```
-slackbuzz later remove <channel|user> <timestamp> [flags]
+slackbuzz later remove <channel|@user> <timestamp> [flags]
 ```
 
 ### Examples

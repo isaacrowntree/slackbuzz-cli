@@ -13,7 +13,7 @@ Save a message to your to-dos in Slack. A message you'd already marked as done
 is reopened.
 
 ```
-slackbuzz later add <channel|user> <timestamp> [flags]
+slackbuzz later add <channel|@user> <timestamp> [flags]
 ```
 
 ### Examples
